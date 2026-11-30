@@ -1,0 +1,104 @@
+package com.css.fort.Entity;
+
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import jakarta.persistence.*;
+import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.UpdateTimestamp;
+
+import java.time.LocalDateTime;
+import java.util.Locale;
+
+/**
+ * Account identity and login. Spendable balances live in Materials, the castle in CastleBase.
+ */
+@Entity
+@Table(
+        name = "users",
+        uniqueConstraints = {
+                @UniqueConstraint(name = "uk_users_username", columnNames = "username"),
+                @UniqueConstraint(name = "uk_users_email", columnNames = "email")
+        }
+)
+public class User {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long userId;
+
+    @Column(nullable = false, length = 30)
+    private String username;
+
+    @Column(nullable = false, length = 255)
+    private String email;
+
+    // Stores the Argon2 hash only. Never serialized to JSON, never accepted from JSON.
+    @JsonIgnore
+    @Column(name = "password_hash", nullable = false, length = 255)
+    private String passwordHash;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private Role role;
+
+    // Created together with the user and deleted with the user.
+    // EAGER because the header (coins, stone, knowledge) is needed on almost every screen.
+    @OneToOne(fetch = FetchType.EAGER, cascade = CascadeType.ALL, orphanRemoval = true, optional = false)
+    @JoinColumn(name = "materials_id", nullable = false, unique = true)
+    private Materials materials;
+
+    @CreationTimestamp
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private LocalDateTime createdAt;
+
+    @UpdateTimestamp
+    @Column(name = "updated_at")
+    private LocalDateTime updatedAt;
+
+    @Column(name = "last_login_at")
+    private LocalDateTime lastLoginAt;
+
+    protected User() {}
+
+    /**
+     * @param passwordHash the already-hashed password (hash it in the service layer first)
+     */
+    public User(String username, String email, String passwordHash) {
+        setUsername(username);
+        setEmail(email);
+        this.passwordHash = passwordHash;
+        this.role = Role.USER;
+        this.materials = Materials.starter();
+    }
+
+    // ----- Getters / setters (no public setters for ids, materials or timestamps) -----
+
+    public Long getUserId() { return userId; }
+
+    public String getUsername() { return username; }
+    public void setUsername(String username) {
+        this.username = username == null ? null : username.trim();
+    }
+
+    public String getEmail() { return email; }
+    public void setEmail(String email) {
+        this.email = email == null ? null : email.trim().toLowerCase(Locale.ROOT);
+    }
+
+    public String getPasswordHash() { return passwordHash; }
+    public void setPasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
+
+    public Role getRole() { return role; }
+    public void setRole(Role role) { this.role = role; }
+
+    public Materials getMaterials() { return materials; }
+
+    public LocalDateTime getCreatedAt() { return createdAt; }
+    public LocalDateTime getUpdatedAt() { return updatedAt; }
+    public LocalDateTime getLastLoginAt() { return lastLoginAt; }
+
+    // ----- Activity -----
+
+    public void recordLogin() {
+        this.lastLoginAt = LocalDateTime.now();
+    }
+}
