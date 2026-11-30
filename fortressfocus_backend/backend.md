@@ -1,171 +1,166 @@
-# Backend summary: Fortress Focus entities
+# Fortress Focus: Backend Guide
 
-This package (`com.css.fort.Entity`) is the data layer for the castle feature and for login. It was
-updated to match the frontend `src` (React): its ids, categories, costs, the 12-slot grid and the
-user shape the login screens read. Only entities are included; there are no repositories, services
-or controllers yet.
+Spring Boot 4.1.1, Spring Data JPA (Hibernate), Spring Security, MySQL. Java package root: `com.css.fort`.
 
-## Files and what each one covers
+## 1. Package map
 
-| File | Kind | Covers |
-|---|---|---|
-| `User.java` | Entity (`users`) | Account: username (unique, max 30), email (unique, max 255, lowercased), Argon2 password hash (never in JSON), role, created / last-login times. Owns one `Materials` row. |
-| `Materials.java` | Entity (`materials`) | The five balances: coins, diamonds, stone, wood, knowledge. Safe add / spend methods, an all-or-nothing `spendBuildCost`, and a version column against double-spending. |
-| `BuildingDefinition.java` | Entity (`building_definition`) | The building **catalog**, one row per type (Wizard Tower, Quarry, Keep, ...). Shared by all players. Feeds the build menu cards and category rows. |
-| `BuildCost.java` | Embedded value | A cost with the frontend's four keys: coins, knowledge, stones, woods. Stored as columns inside `building_definition`; also used for upgrade prices. |
-| `CastleBase.java` | Entity (`castle_base`) | One castle per user: level, defender power, health, the placed buildings, and which locked buildings the player has unlocked. All slot rules live here (place, move, swap, remove). `getSlots()` builds the 12-cell grid for React. |
-| `Building.java` | Entity (`building`) | One **placed** building: its slot, level and HP. Points to its catalog entry. An empty slot has no row. |
-| `CastleSlot.java` | Enum (not stored as a table) | The single fixed layout: 12 slots with id (`slot-1`...), category, column, row, row span. Matches `CASTLE_SLOTS` in `gameData.js`. |
-| `BuildingCategory.java` | Enum | `DEFENSE`, `RESOURCE`, `SPECIAL`, `CORE`. Appears in JSON as `defense`, `resource`, `special`, `core`. |
-| `Role.java` | Enum | `USER`, `ADMIN`. |
+```
+src/main/java/com/css/fort/
+  FortressApplication.java          Entry point (root package, so everything below is scanned)
+  Entity/                           Database tables (unchanged by the auth work)
+    User, Materials, CastleBase, Building, BuildingDefinition, BuildCost
+    Role, BuildingCategory, CastleSlot   (enums)
+  Repository/
+    UserRepository.java             findByEmail, existsByEmail, existsByUsernameIgnoreCase
+  Service/
+    AuthService.java                register (hash + insert), authenticate (verify + record login), findById
+  Controller/
+    AuthController.java             POST /register, POST /login, GET /me  (all under /api/auth)
+  Config/
+    SecurityConfig.java             Argon2 encoder, session storage, URL rules, logout
+  Dto/
+    RegisterRequest, LoginRequest   Request bodies, with validation rules
+    UserResponse                    What the API returns for a user (no password hash)
+    ErrorResponse                   { message, fieldErrors }
+  Exception/
+    ApiException                    Error with an HTTP status
+    ApiExceptionHandler             Turns exceptions into ErrorResponse JSON
+src/main/resources/
+  application.properties            MySQL connection, JPA, session cookie
+```
 
-### Tables created
+Request path: **React -> Vite proxy (/api) -> AuthController -> AuthService -> UserRepository -> MySQL**.
 
-`users`, `materials`, `castle_base`, `building`, `building_definition`, and one join table,
-`castle_unlocked_building` (which locked buildings each castle has unlocked).
+## 2. Entity relations
 
-## The castle layout
+```
+users ──1:1── materials                    users.materials_id -> materials
+  │
+  └──1:1── castle_base                     castle_base.user_id -> users (unique)
+              │
+              ├──1:N── building            building.castle_id -> castle_base
+              │          │                 unique (castle_id, castle_slot)
+              │          └──N:1── building_definition    building.definition_id
+              │
+              └──N:M── building_definition  via castle_unlocked_building (castle_id, definition_id)
 
-One fixed layout, identical to the frontend grid (5 columns x 3 rows). Verified slot by slot against
-`gameData.js`.
+building_definition  embeds BuildCost  ->  cost_coins, cost_knowledge, cost_stones, cost_woods
+```
 
-| Row | Col 1 | Col 2 | Col 3 | Col 4 | Col 5 |
+| Relation | Foreign key lives in | Cascade / loading | Meaning |
+|---|---|---|---|
+| `User` 1:1 `Materials` | `users.materials_id` (unique) | Cascade ALL, orphan removal, EAGER | Balances (coins, diamonds, stone, wood, knowledge). Created with the user, deleted with the user. |
+| `CastleBase` 1:1 `User` | `castle_base.user_id` (unique) | LAZY, no cascade | One castle per user. `User` has no field pointing back, so deleting a user does not delete the castle (delete the castle first). |
+| `CastleBase` 1:N `Building` | `building.castle_id` | Cascade ALL, orphan removal | Which building sits in which slot. An empty slot has no row. |
+| `Building` N:1 `BuildingDefinition` | `building.definition_id` | EAGER | What kind of building it is (name, category, cost). Level and HP are per placed building. |
+| `CastleBase` N:M `BuildingDefinition` | join table `castle_unlocked_building` | not cascaded | Locked buildings the player has unlocked. Buildings with `unlockedByDefault` need no row. |
+
+Other things the entities do:
+- **Catalog vs placed:** `BuildingDefinition` is shared by all players (one row per catalog entry, `code` such as `wizard-tower`). `Building` is one player's placed copy.
+- **Cost:** `BuildCost` is embedded, so there is no separate table. Its field names match the frontend's `cost` object.
+- **Enums are code, not tables:** `Role` (USER, ADMIN), `BuildingCategory` (DEFENSE, RESOURCE, SPECIAL, CORE) and `CastleSlot`. They are stored as text.
+- **Slot layout** (12 slots, mirrors `CASTLE_SLOTS` in the frontend's `gameData.js`):
+
+| | col 1 | col 2 | col 3 | col 4 | col 5 |
 |---|---|---|---|---|---|
-| 1 | slot-1 defense | slot-2 core (Housing) | slot-3 core (Keep, 2 rows tall) | slot-4 core (Housing) | slot-5 defense |
-| 2 | slot-6 resource | slot-7 special | (Keep) | slot-8 special | slot-9 resource |
-| 3 | slot-10 defense | slot-11 resource | slot-12 resource | | |
+| row 1 | slot-1 DEFENSE | slot-2 CORE (Housing) | slot-3 CORE (Keep, 2 rows) | slot-4 CORE (Housing) | slot-5 DEFENSE |
+| row 2 | slot-6 RESOURCE | slot-7 SPECIAL | (Keep) | slot-8 SPECIAL | slot-9 RESOURCE |
+| row 3 | slot-10 DEFENSE | slot-11 RESOURCE | slot-12 RESOURCE | | |
 
-Totals: 3 defense, 4 resource, 2 special, 3 core.
+- **Core rules:** Keep and Housing are placed automatically and cannot be moved, removed or built.
+- **Optimistic locking:** `Materials.version` stops two simultaneous requests from double-spending a balance.
 
-## Rules the entities enforce
+## 3. Auth
 
-- A building only fits a slot of its own category.
-- Core buildings (Keep, Housing) are placed automatically when the castle is created. They cannot be
-  placed by the player, moved, swapped or removed.
-- Every other slot starts empty.
-- A building marked locked cannot be placed until the player unlocks it.
-- Rearranging swaps two buildings of the same category. Moving goes only to an empty slot of the same category.
-- A castle has at most one building per slot (database rule on castle + slot).
-- Payments are all-or-nothing: if any one currency is short, nothing is deducted.
-- Levels, HP and balances cannot go below zero or above their caps.
+### Register
+`POST /api/auth/register` with `{ username, email, password }` ("Display name" on the form is sent as `username`).
 
-## How the frontend data maps to the entities
+1. Validation: username 3-30 characters, email format (max 255), password 8-128 characters. Failure: `400`.
+2. Duplicate check on username (any letter case) and email. Failure: `409` with `fieldErrors`.
+3. The password is hashed with **Argon2id** (`SecurityConfig.passwordEncoder`).
+4. One save inserts the `users` row; the cascade also inserts its `materials` row with the starter balances (500 coins, 50 diamonds, 200 stone, 200 wood, 20 knowledge). `role` is `USER`.
+5. Answers `201` with the user JSON. It does not sign in. The frontend calls login straight after.
 
-| Frontend (`gameData.js` / API) | Backend |
+### Login
+`POST /api/auth/login` with `{ email, password, rememberMe }`.
+
+1. Finds the user by email (stored lower-case) and verifies the password against the stored Argon2 hash.
+2. Unknown email and wrong password both answer `401 "Incorrect email or password."`. For an unknown email the server still hashes against a dummy hash, so timing does not reveal which emails exist.
+3. On success it updates `last_login_at`, creates a fresh session id (session fixation protection) and stores the sign-in in the HTTP session. The browser keeps it as the `JSESSIONID` cookie (HTTP-only, SameSite=Lax). The frontend stores no token.
+4. Answers `200` with the user JSON.
+
+### Other endpoints
+| Call | Result |
 |---|---|
-| `building.id` (`wizard-tower`) | `BuildingDefinition.code`, serialized as `id` |
-| `building.category` | `BuildingCategory`, serialized lowercase |
-| `building.name`, `summary` | `BuildingDefinition.name`, `summary` |
-| `building.stat` (`16 dps`) | `BuildingDefinition.stat` (computed from damage, or a label such as "Produces stone") |
-| `building.cost` `{coins, knowledge, stones, woods}` | `BuildingDefinition.cost` (`BuildCost`), same keys |
-| `building.locked` | **Per player**, so not on the catalog. Use `CastleBase.isUnlocked(definition)`. |
-| `CASTLE_SLOTS` entries | `CastleBase.getSlots()`: `{id, col, row, rowSpan, category, buildingId, building}` |
-| `mapUser`: `userId`, `username`, `email`, `materials.*` | `User` JSON (see below) |
-| Upgrade button cost | `Building.getUpgradeCost()`, serialized as `upgradeCost` |
-| Unlock button | `CastleBase.unlock(definition)` |
-| Rearrange mode | `CastleBase.swapBuildings(slotA, slotB)` |
+| `GET /api/auth/me` | `200` user JSON when the cookie is valid, `401` (empty body) otherwise. The frontend calls it on page load to stay signed in after a refresh. |
+| `POST /api/auth/logout` | `204`, session destroyed, cookie cleared. |
+| Anything else under `/api` | `401` unless signed in. |
 
-## Expected JSON
-
-Derived from the getters and annotations; I could not run Jackson in my environment, so check the
-first real response.
-
-User (what `/auth/me` returns; `authApi.mapUser` reads these fields):
-
+### JSON shapes
+User (success body):
 ```json
-{
-  "userId": 1, "username": "Sam", "email": "sam@example.com", "role": "USER",
-  "materials": { "materialsId": 1, "coins": 500, "diamonds": 50, "stone": 200, "wood": 200, "knowledge": 20 },
-  "createdAt": "...", "updatedAt": "...", "lastLoginAt": "..."
-}
+{ "userId": 12, "username": "Dan", "email": "dan@example.com", "role": "USER",
+  "materials": { "coins": 500, "diamonds": 50, "stone": 200, "wood": 200, "knowledge": 20 } }
 ```
-
-One castle grid cell (an empty slot has `buildingId` and `building` as `null`):
-
+Error body (`fieldErrors` keys are `username`, `email`, `password`; the frontend shows them under the input):
 ```json
-{
-  "id": "slot-1", "col": 1, "row": 1, "rowSpan": 1, "category": "defense",
-  "buildingId": "archer-tower",
-  "building": {
-    "buildingId": 12, "slot": "slot-1", "buildingLvl": 1, "buildingHp": 150, "maxBuildingHp": 150,
-    "core": false, "maxLevel": false, "destroyed": false,
-    "upgradeCost": { "coins": 100, "knowledge": 20, "stones": 80, "woods": 0 },
-    "definition": {
-      "id": "archer-tower", "name": "Archer Tower", "category": "defense", "summary": "...",
-      "cost": { "coins": 100, "knowledge": 20, "stones": 80, "woods": 0 },
-      "unlockedByDefault": true, "baseHp": 150, "baseDamage": 32, "stat": "32 dps"
-    }
-  }
-}
+{ "message": "That account already exists.",
+  "fieldErrors": { "email": "That email is already registered." } }
 ```
+This is exactly what the frontend's `authApi.js` and `client.js` read; no frontend change is needed.
 
-## Catalog seed data
+### Security decisions
+- **Hashing only on the server.** The browser sends the plain password over HTTPS; hashing in the browser would turn the hash into the password. `User.passwordHash` holds only the Argon2 hash and is never in any JSON.
+- **Argon2 settings:** salt 16 bytes, hash 32 bytes, parallelism 1, memory 16 MiB, 2 iterations (Spring Security's own defaults). The settings are stored inside each hash, so they can be raised later and old hashes keep working. Needs BouncyCastle (in the pom).
+- **Passwords never reach logs:** `toString()` of both request records leaves the password out.
+- **Manual credential check** instead of a `UserDetailsService`. It is shorter for a bootstrap project; switch to `UserDetailsService` + `AuthenticationManager` if you later need lockouts or several login methods.
 
-The 11 catalog rows, generated from the frontend's `BUILDINGS` and `CORE_BUILDINGS` so nothing is
-retyped by hand. They must exist before the first signup, because creating a castle needs the
-`keep` and `housing` rows.
+## 4. Run and check
 
-| Code | Name | Category | Coins | Knowledge | Stones | Woods | Unlocked by default | Stat |
-|---|---|---|---|---|---|---|---|---|
-| `wizard-tower` | Wizard Tower | defense | 140 | 30 | 100 | - | yes | 16 dps |
-| `archer-tower` | Archer Tower | defense | 100 | 20 | 80 | - | yes | 32 dps |
-| `ballista` | Ballista | defense | 200 | 50 | 150 | - | yes | 40 dps |
-| `crossbow-tower` | Crossbow Tower | defense | 100 | 20 | 40 | 100 | no | unknown (UI shows 'Locked') |
-| `tesla-tower` | Tesla Tower | defense | 100 | 60 | - | - | no | unknown (UI shows 'Locked') |
-| `quarry` | Quarry | resource | 100 | 20 | - | - | yes | Produces stone |
-| `lumber-hut` | Lumber Hut | resource | 60 | 10 | - | - | yes | Produces wood |
-| `brewery` | Brewery | special | 300 | 60 | - | - | yes | Focus boost |
-| `study-hall` | Study Hall | special | 250 | 40 | - | - | yes | Knowledge bonus |
-| `keep` | Keep | core | - | - | - | - | yes | (none) |
-| `housing` | Housing | core | - | - | - | - | yes | (none) |
+1. **JDK:** the pom says `java.version` 25. If you run JDK 21, change it to 21 (see `pomguide.md`).
+2. **Reset the schema once** (you said the database is disposable). In MySQL Workbench:
+   ```sql
+   DROP DATABASE IF EXISTS fortress_focus;
+   ```
+   Use your own schema name if it differs, and change the name in `spring.datasource.url` to match. Hibernate recreates the tables on start. (`ddl-auto=update` never drops old columns, so an old `users` table with `study_sessions_completed NOT NULL` would reject new inserts.)
+3. **MySQL password:** edit `spring.datasource.password` in `application.properties`, or set the `DB_PASSWORD` environment variable. `DB_URL` and `DB_USERNAME` work the same way.
+4. **Start:** `mvn spring-boot:run` (or run `FortressApplication` in your IDE). It listens on port 8080.
+5. **Frontend:** in `.env.local` set `VITE_MOCK_AUTH=false` and `VITE_SKIP_LOGIN=false`, restart `npm run dev`, then register on the Register page and log in.
+6. **Look at the data** in Workbench:
+   ```sql
+   SELECT user_id, username, email, role, LEFT(password_hash, 31) AS hash_start, last_login_at FROM users;
+   SELECT * FROM materials;
+   ```
+   `hash_start` should read `$argon2id$v=19$m=16384,t=2,p=1$`, and `last_login_at` fills in after the first login.
 
-Not in the frontend, so you choose them: `baseHp` for every building (the earlier default was 100)
-and the real damage of the two locked towers (the UI only shows "Locked").
-Summaries, as written in `gameData.js`, go in `summary`.
+Without the frontend (cookie jar keeps the session):
+```bash
+curl -i -c jar.txt -H "Content-Type: application/json" -d '{"username":"Dan","email":"dan@example.com","password":"longenough1"}' http://localhost:8080/api/auth/register   # 201
+curl -i -c jar.txt -b jar.txt -H "Content-Type: application/json" -d '{"email":"dan@example.com","password":"longenough1","rememberMe":false}' http://localhost:8080/api/auth/login   # 200 + Set-Cookie
+curl -i -b jar.txt http://localhost:8080/api/auth/me                    # 200
+curl -i -b jar.txt -X POST http://localhost:8080/api/auth/logout        # 204
+curl -i -b jar.txt http://localhost:8080/api/auth/me                    # 401
+```
+On Windows use `curl.exe` and escape the quotes, or use Postman.
 
-## What changed from the previous package
+### If something fails
+| Symptom | Likely cause |
+|---|---|
+| `Access denied for user` | Wrong MySQL user or password (step 3). |
+| `Field 'x' doesn't have a default value` / `Unknown column` | Old tables from the previous entities. Drop the schema (step 2). |
+| `release version 25 not supported` | Your JDK is older than `java.version`. |
+| `Could not find artifact ...bcprov...` | The `bouncycastle.version` in the pom does not exist. Pick a released one. |
+| Register or login answers `401`/`403` from the start | `SecurityConfig` was not scanned. The main class must be in `com.css.fort`. |
+| Register works but `/me` is `401` right after login | The browser is not sending the cookie. Use the Vite proxy (`/api`), not a different origin. |
 
-- `BuildingType` became `BuildingCategory`; `MAIN` became `CORE` because the frontend's category is `core`.
-- `CastleSlot` changed: ids are now `slot-1` to `slot-12`, with column, row and row span.
-  The two top-row slots that used to be Special are now core (Housing), so Special went from 4 slots to 2.
-- `BuildingDefinition` gained `code` and `unlockedByDefault`, and its costs became the embedded
-  `BuildCost`. Fields renamed to the frontend's names (`buildingName` to `name`, `buildingDesc` to
-  `summary`, `buildingType` to `category`).
-- Removed as unused by the frontend: `requiredStudySessions`, `baseCapacity`, `knowledgeBonusPercent`
-  (catalog) and `studySessionsCompleted` (user). They can come back when the Study Timer and Levels pages are built.
-- Knowledge is a building cost again. Earlier I had dropped it; the frontend prices every building in knowledge.
-- `CastleBase` now takes `(user, keep, housing)` to create the core buildings, tracks unlocks, and
-  exposes `getSlots()`.
-- `Materials.spendBuildCost` takes a `BuildCost` (coins, knowledge, stones, woods) instead of loose numbers.
+## 5. Known gaps
 
-## Decisions to confirm
-
-1. **Housing in two top-row slots.** The first wireframe had Special buildings there; the frontend
-   has Housing. I followed the frontend.
-2. **Unlock and placement costs.** The Unlock button shows the building's listed cost. I did not decide
-   whether placing an unlocked building charges that cost again. The entities only record the unlock;
-   the service decides what to charge.
-3. **Upgrade.** I assumed it acts on the tile selected in the castle and that level 1 to 2 costs the
-   listed cost, level 2 to 3 costs double, and so on (`BuildingDefinition.getUpgradeCostFrom`). Change that one method to rebalance.
-4. **Starting knowledge.** The backend starts new players at 20 (your `Materials`), while the frontend
-   demo user and `INITIAL_KNOWLEDGE` use 128. Buildings cost 10 to 60 knowledge, so 20 allows one or two purchases.
-5. **Empty tiles.** A new castle has only the three core buildings. The current `CastleGrid` assumes
-   every slot has a building and would fail on an empty one, so it needs an empty-slot tile (the
-   earlier mockups had the "+" tiles).
-6. **Rearrange scope.** The entities only allow swaps within a category. The frontend currently does not restrict this.
-
-## Not covered here (next layers)
-
-The frontend calls `/auth/register`, `/auth/login`, `/auth/logout` and `/auth/me` (under `/api`, and
-`vite.config.js` was not in the zip, so check whether it strips the `/api` prefix). Those need a
-service using the Argon2 encoder, a security configuration, and session handling. Castle actions
-(load castle, place, move or swap, unlock, upgrade) also need services and controllers that
-run inside a transaction, because `getSlots()` reads lazy data. The pom changes for this are in `pomguide.md`.
-
-## How this was checked
-
-The entities were compiled and exercised with a small test (39 checks: placement, locks, core
-protection, move and swap, upgrade cost, all-or-nothing payment) using stand-in annotation classes,
-because Spring, Hibernate and MySQL are not available in my environment. The 12-slot layout was
-compared with `gameData.js` by script. The real mapping test is the first start-up: run once with
-`spring.jpa.hibernate.ddl-auto=create` against an empty database, then switch to `update` or `validate`.
+- **Remember me** is sent by the frontend but ignored. The session lasts 30 minutes idle and the cookie ends when the browser closes.
+- **CSRF protection is off** (the React app sends no token). Acceptable for local development with a SameSite=Lax cookie; before deploying, enable it with a cookie token and send it from `client.js`.
+- **No castle is created at registration yet.** `new CastleBase(user, keep, housing)` needs catalog rows with the codes `keep` and `housing` in `building_definition`, and nothing seeds the catalog yet. Next step: seed the catalog (same data as the frontend's `gameData.js`) and create the castle inside `AuthService.register`.
+- **Display names are unique** because of the entity constraint, so two players cannot share one.
+- **No login throttling, forgot-password or email verification.** The "Forgot password?" link does nothing.
+- **CORS** is not configured; it is not needed through the Vite proxy.
+- **Cookie `Secure` flag** is off for plain-HTTP development. Turn it on behind HTTPS.
+- **Schema changes** use `ddl-auto=update`; move to Flyway or Liquibase before real data matters.
+- `Role.ADMIN` exists but there are no admin endpoints.
