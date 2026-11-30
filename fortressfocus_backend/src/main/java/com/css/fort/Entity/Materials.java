@@ -35,7 +35,7 @@ public class Materials {
     @Column(nullable = false)
     private int wood;
 
-    // Earned by studying, shown as "Knowledge" in the header
+    // Earned by studying and spent on buildings, shown as "Knowledge" in the header
     @Column(nullable = false)
     private int knowledge;
 
@@ -118,26 +118,29 @@ public class Materials {
         this.knowledge -= amount;
     }
 
-    // ----- Building and upgrade payments -----
+    // ----- Building, unlock and upgrade payments -----
 
-    public boolean canAffordBuilding(int coinCost, int stoneCost, int woodCost) {
-        return coins >= coinCost && stone >= stoneCost && wood >= woodCost;
+    /** True if the player can pay every part of the cost (coins, knowledge, stones and woods). */
+    public boolean canAffordBuilding(BuildCost cost) {
+        return coins >= cost.getCoins()
+                && knowledge >= cost.getKnowledge()
+                && stone >= cost.getStones()
+                && wood >= cost.getWoods();
     }
 
     /**
-     * Pays a building or upgrade cost in coins, stone and wood together.
+     * Pays a building, unlock or upgrade cost in coins, knowledge, stone and wood together.
      * Either everything is taken or nothing changes.
      */
-    public void spendBuildCost(int coinCost, int stoneCost, int woodCost) {
-        if (coinCost < 0 || stoneCost < 0 || woodCost < 0) {
-            throw new IllegalArgumentException("Cost cannot be negative");
-        }
-        if (coins < coinCost) throw new IllegalStateException("Not enough coins");
-        if (stone < stoneCost) throw new IllegalStateException("Not enough stone");
-        if (wood < woodCost) throw new IllegalStateException("Not enough wood");
-        this.coins -= coinCost;
-        this.stone -= stoneCost;
-        this.wood -= woodCost;
+    public void spendBuildCost(BuildCost cost) {
+        if (coins < cost.getCoins()) throw new IllegalStateException("Not enough coins");
+        if (knowledge < cost.getKnowledge()) throw new IllegalStateException("Not enough knowledge");
+        if (stone < cost.getStones()) throw new IllegalStateException("Not enough stone");
+        if (wood < cost.getWoods()) throw new IllegalStateException("Not enough wood");
+        this.coins -= cost.getCoins();
+        this.knowledge -= cost.getKnowledge();
+        this.stone -= cost.getStones();
+        this.wood -= cost.getWoods();
     }
 
     private static void requirePositive(int amount) {

@@ -6,14 +6,18 @@ import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
- * One castle per user. There is a single fixed layout (see CastleSlot), so the layout is not stored.
- * The database only stores which building sits in which slot (Building rows). Empty slots have no row.
+ * One castle per user, with the single fixed layout described in CastleSlot.
+ * The database only stores which Building sits in which slot (empty slots have no row)
+ * and which locked buildings this player has unlocked.
  */
 @Entity
 @Table(name = "castle_base")
@@ -22,6 +26,13 @@ public class CastleBase {
     public static final int MAX_CASTLE_LEVEL = 50;
     public static final int STARTING_DEFENDER_POWER = 100;
     public static final double STARTING_HEALTH = 1000;
+
+    // Catalog codes of the two core buildings every castle starts with
+    public static final String KEEP_CODE = "keep";
+    public static final String HOUSING_CODE = "housing";
+
+    private static final CastleSlot KEEP_SLOT = CastleSlot.SLOT_3;
+    private static final List<CastleSlot> HOUSING_SLOTS = List.of(CastleSlot.SLOT_2, CastleSlot.SLOT_4);
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -38,6 +49,16 @@ public class CastleBase {
     @OneToMany(mappedBy = "castle", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("buildingId ASC")
     private List<Building> buildings = new ArrayList<>();
+
+    // Locked buildings this player has unlocked (buildings with unlockedByDefault are always available)
+    @JsonIgnore
+    @ManyToMany
+    @JoinTable(
+            name = "castle_unlocked_building",
+            joinColumns = @JoinColumn(name = "castle_id"),
+            inverseJoinColumns = @JoinColumn(name = "definition_id")
+    )
+    private Set<BuildingDefinition> unlockedBuildings = new HashSet<>();
 
     @Column(nullable = false)
     private int visualTier;
@@ -61,17 +82,23 @@ public class CastleBase {
     protected CastleBase() {}
 
     /**
-     * Creates the castle and places the main building (Keep) in its locked slot.
-     * Call this once at signup, passing the catalog entry whose type is MAIN.
+     * Creates the castle with its three core buildings: the Keep in slot-3 and Housing in
+     * slot-2 and slot-4. Every other slot starts empty. Call this once at signup, passing the
+     * catalog entries with codes "keep" and "housing".
      */
-    public CastleBase(User user, BuildingDefinition mainBuilding) {
+    public CastleBase(User user, BuildingDefinition keep, BuildingDefinition housing) {
+        requireCoreBuilding(keep, KEEP_CODE);
+        requireCoreBuilding(housing, HOUSING_CODE);
         this.user = user;
         this.visualTier = 1;
         this.castleLvl = 1;
         this.defenderPower = STARTING_DEFENDER_POWER;
         this.maxHealthPoints = STARTING_HEALTH;
         this.healthPoints = STARTING_HEALTH;
-        placeBuilding(mainBuilding, CastleSlot.MAIN_1);
+        place(keep, KEEP_SLOT);
+        for (CastleSlot slot : HOUSING_SLOTS) {
+            place(housing, slot);
+        }
     }
 
     // ----- Getters / setters -----
@@ -96,26 +123,55 @@ public class CastleBase {
     public double getMaxHealthPoints() { return maxHealthPoints; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }
 
+    // Read-only list for services. The frontend gets getSlots() instead (this field is hidden from JSON).
+    public List<Building> getBuildings() { return Collections.unmodifiableList(buildings); }
+
     // ----- Slot view for the frontend -----
 
-    /** One entry of the castle grid. building is null when the slot is empty. */
-    public record SlotView(CastleSlot slot, BuildingType category, Building building) {}
+    /**
+     * One grid cell, shaped like the frontend's CASTLE_SLOTS entries ({ id, buildingId, col, row, rowSpan })
+     * plus the slot category and the full placed building. buildingId and building are null for an empty slot.
+     */
+    public record SlotView(String id, int col, int row, int rowSpan,
+                           BuildingCategory category, String buildingId, Building building) {}
 
     /**
-     * All 12 slots in template order, each with its category and occupant (or null).
-     * React draws the grid from this list and highlights slots by category.
-     * Needs an open transaction because it reads the lazy buildings list.
+     * All 12 slots in layout order, each with its occupant (or null). React draws the grid from
+     * this list and highlights tiles by category. Reads the lazy buildings list, so call it
+     * inside a transaction.
      */
     public List<SlotView> getSlots() {
         Map<CastleSlot, Building> bySlot = new EnumMap<>(CastleSlot.class);
-        for (Building b : buildings) {
-            bySlot.put(b.getSlot(), b);
+        for (Building building : buildings) {
+            bySlot.put(building.getSlot(), building);
         }
         List<SlotView> views = new ArrayList<>();
         for (CastleSlot slot : CastleSlot.values()) {
-            views.add(new SlotView(slot, slot.getCategory(), bySlot.get(slot)));
+            Building building = bySlot.get(slot);
+            views.add(new SlotView(
+                    slot.getId(), slot.getCol(), slot.getRow(), slot.getRowSpan(),
+                    slot.getCategory(),
+                    building == null ? null : building.getDefinition().getCode(),
+                    building));
         }
         return views;
+    }
+
+    // ----- Locked / unlocked buildings -----
+
+    public boolean isUnlocked(BuildingDefinition definition) {
+        return definition.isUnlockedByDefault() || unlockedBuildings.contains(definition);
+    }
+
+    /**
+     * Marks a locked building as available to this player (the frontend's Unlock button).
+     * Charging the player belongs in the service, in the same transaction.
+     */
+    public void unlock(BuildingDefinition definition) {
+        if (isUnlocked(definition)) {
+            throw new IllegalStateException(definition.getName() + " is already unlocked");
+        }
+        unlockedBuildings.add(definition);
     }
 
     // ----- Slots and buildings -----
@@ -129,46 +185,48 @@ public class CastleBase {
     }
 
     /**
-     * Places a new building into an empty slot of the matching category.
-     * Cost and unlock checks belong in the service (see Materials.spendBuildCost and
-     * BuildingDefinition.isUnlockedBy), done in the same transaction.
+     * Places a new building into an empty slot of the matching category. The building must be
+     * buildable (not core) and unlocked for this player. Charging the player (Materials.spendBuildCost)
+     * belongs in the service, in the same transaction.
      */
     public Building placeBuilding(BuildingDefinition definition, CastleSlot slot) {
         if (definition == null || slot == null) {
             throw new IllegalArgumentException("Building and slot are required");
         }
-        if (!isSlotEmpty(slot)) {
-            throw new IllegalStateException("Slot " + slot + " is already occupied");
+        if (!definition.getCategory().isBuildable()) {
+            throw new IllegalArgumentException("Core buildings cannot be placed");
         }
-        Building building = new Building(definition, slot); // checks the category matches the slot
-        buildings.add(building);
-        building.setCastle(this);
-        return building;
+        if (!isUnlocked(definition)) {
+            throw new IllegalStateException(definition.getName() + " is locked");
+        }
+        return place(definition, slot);
     }
 
-    /** Removes a building from its slot. The main building cannot be removed. */
+    /** Removes a building from its slot. Core buildings cannot be removed. */
     public void removeBuildingAt(CastleSlot slot) {
         Building building = requireBuildingAt(slot);
-        if (building.getDefinition().getBuildingType() == BuildingType.MAIN) {
-            throw new IllegalStateException("The main building cannot be removed");
-        }
+        requireNotCore(building);
         buildings.remove(building);
         building.setCastle(null);
     }
 
-    /** Moves a building to an empty slot of the same category. */
+    /** Moves a building to an empty slot of the same category. Core buildings cannot move. */
     public void moveBuilding(CastleSlot from, CastleSlot to) {
         if (from == to) return;
         Building building = requireBuildingAt(from);
+        requireNotCore(building);
+        if (from.getCategory() != to.getCategory()) {
+            throw new IllegalArgumentException("Buildings can only move within the same category");
+        }
         if (!isSlotEmpty(to)) {
-            throw new IllegalStateException("Slot " + to + " is occupied, use swapBuildings instead");
+            throw new IllegalStateException("Slot " + to.getId() + " is occupied, use swapBuildings instead");
         }
         building.moveTo(to);
     }
 
     /**
-     * Swaps two buildings of the same category. The contents are exchanged and the rows stay on
-     * their slots, so the unique (castle, slot) rule is never violated, even mid-update.
+     * Swaps two buildings of the same category (the frontend's Rearrange mode). The contents are
+     * exchanged and the rows stay on their slots, so the unique (castle, slot) rule is never violated.
      */
     public void swapBuildings(CastleSlot first, CastleSlot second) {
         if (first == second) return;
@@ -177,12 +235,40 @@ public class CastleBase {
         }
         Building a = requireBuildingAt(first);
         Building b = requireBuildingAt(second);
+        requireNotCore(a);
+        requireNotCore(b);
         a.swapContentWith(b);
+    }
+
+    // ----- Internal helpers -----
+
+    private Building place(BuildingDefinition definition, CastleSlot slot) {
+        if (!isSlotEmpty(slot)) {
+            throw new IllegalStateException("Slot " + slot.getId() + " is already occupied");
+        }
+        Building building = new Building(definition, slot); // checks the category matches the slot
+        buildings.add(building);
+        building.setCastle(this);
+        return building;
     }
 
     private Building requireBuildingAt(CastleSlot slot) {
         return getBuildingAt(slot)
-                .orElseThrow(() -> new IllegalStateException("There is no building in slot " + slot));
+                .orElseThrow(() -> new IllegalStateException("There is no building in " + slot.getId()));
+    }
+
+    private static void requireNotCore(Building building) {
+        if (building.isCore()) {
+            throw new IllegalStateException("Core buildings are fixed and cannot be moved or removed");
+        }
+    }
+
+    private static void requireCoreBuilding(BuildingDefinition definition, String expectedCode) {
+        if (definition == null
+                || definition.getCategory() != BuildingCategory.CORE
+                || !expectedCode.equals(definition.getCode())) {
+            throw new IllegalArgumentException("Expected the core building with code \"" + expectedCode + "\"");
+        }
     }
 
     // ----- Upgrades -----

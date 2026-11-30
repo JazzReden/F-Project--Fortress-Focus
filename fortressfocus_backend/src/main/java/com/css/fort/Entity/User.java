@@ -9,7 +9,7 @@ import java.time.LocalDateTime;
 import java.util.Locale;
 
 /**
- * Account identity and progress. Spendable balances live in Materials.
+ * Account identity and login. Spendable balances live in Materials, the castle in CastleBase.
  */
 @Entity
 @Table(
@@ -36,16 +36,15 @@ public class User {
     @Column(name = "password_hash", nullable = false, length = 255)
     private String passwordHash;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private Role role;
 
     // Created together with the user and deleted with the user.
     // EAGER because the header (coins, stone, knowledge) is needed on almost every screen.
     @OneToOne(fetch = FetchType.EAGER, cascade = CascadeType.ALL, orphanRemoval = true, optional = false)
     @JoinColumn(name = "materials_id", nullable = false, unique = true)
     private Materials materials;
-
-    // Used to unlock buildings (e.g. "Requires 50 study sessions")
-    @Column(nullable = false)
-    private int studySessionsCompleted;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -67,6 +66,7 @@ public class User {
         setUsername(username);
         setEmail(email);
         this.passwordHash = passwordHash;
+        this.role = Role.USER;
         this.materials = Materials.starter();
     }
 
@@ -87,19 +87,16 @@ public class User {
     public String getPasswordHash() { return passwordHash; }
     public void setPasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
 
-    public Materials getMaterials() { return materials; }
+    public Role getRole() { return role; }
+    public void setRole(Role role) { this.role = role; }
 
-    public int getStudySessionsCompleted() { return studySessionsCompleted; }
+    public Materials getMaterials() { return materials; }
 
     public LocalDateTime getCreatedAt() { return createdAt; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }
     public LocalDateTime getLastLoginAt() { return lastLoginAt; }
 
     // ----- Activity -----
-
-    public void recordStudySession() {
-        this.studySessionsCompleted++;
-    }
 
     public void recordLogin() {
         this.lastLoginAt = LocalDateTime.now();

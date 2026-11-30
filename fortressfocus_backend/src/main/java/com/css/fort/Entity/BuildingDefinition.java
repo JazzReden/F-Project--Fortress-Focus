@@ -1,126 +1,160 @@
 package com.css.fort.Entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 
 /**
- * Catalog entry: defined once (Watchtower, Brewery, Study Hut...) and shared by all players.
- * Feeds the Build Menu cards. A player's actual placed building is the Building entity.
+ * Catalog entry, defined once and shared by all players: Wizard Tower, Quarry, Keep, ...
+ * One row per entry in the frontend's BUILDINGS and CORE_BUILDINGS lists.
+ * A player's actual placed building is the Building entity.
+ *
+ * Whether a building is locked is per player, so it is NOT stored here (see CastleBase.isUnlocked).
+ * JSON shape: { id, name, category, summary, imageUrl, cost{...}, unlockedByDefault, baseHp, baseDamage, stat }.
  */
 @Entity
 @Table(
         name = "building_definition",
-        uniqueConstraints = @UniqueConstraint(name = "uk_building_definition_name", columnNames = "building_name")
+        uniqueConstraints = {
+                @UniqueConstraint(name = "uk_building_definition_code", columnNames = "code"),
+                @UniqueConstraint(name = "uk_building_definition_name", columnNames = "building_name")
+        }
 )
 public class BuildingDefinition {
 
+    @JsonIgnore
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long definitionId;
 
+    // Stable slug the frontend uses as the building id: "wizard-tower", "quarry", "keep", ...
+    @Column(nullable = false, length = 50)
+    private String code;
+
     @Column(name = "building_name", nullable = false, length = 100)
-    private String buildingName;
+    private String name;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
-    private BuildingType buildingType;
+    private BuildingCategory category;
 
+    // Short description shown on the build menu cards
     @Column(length = 500)
-    private String buildingDesc;
+    private String summary;
 
-    // Path or URL the React app uses for the card icon and the castle slot image
+    // Path or URL the React app uses for the tile image (the grid shows only the name for now)
     @Column(length = 255)
     private String imageUrl;
 
-    // Cost to place (0 for any material the building does not need)
-    @Column(nullable = false)
-    private int coinCost;
+    @Embedded
+    private BuildCost cost;
 
+    // False for buildings the player must unlock first (Crossbow Tower, Tesla Tower)
     @Column(nullable = false)
-    private int stoneCost;
-
-    @Column(nullable = false)
-    private int woodCost;
-
-    // Unlock requirement, e.g. "Requires 50 study sessions"
-    @Column(nullable = false)
-    private int requiredStudySessions;
+    private boolean unlockedByDefault;
 
     @Column(nullable = false)
     private int baseHp;
 
-    // Category-specific stats shown on the cards
+    // Damage per second, defense buildings only (shown as "16 dps")
     @Column(nullable = false)
-    private int baseDamage;            // defense buildings
+    private int baseDamage;
 
-    @Column(nullable = false)
-    private int baseCapacity;          // resource buildings
-
-    @Column(nullable = false)
-    private int knowledgeBonusPercent; // special buildings, e.g. 5 = +5% knowledge per study session
+    // Display text for buildings without damage: "Produces stone", "Focus boost", ...
+    @Column(length = 100)
+    private String statLabel;
 
     protected BuildingDefinition() {}
 
-    public BuildingDefinition(String buildingName, BuildingType buildingType, String buildingDesc,
-                              int coinCost, int stoneCost, int woodCost, int baseHp) {
-        if (coinCost < 0 || stoneCost < 0 || woodCost < 0 || baseHp <= 0) {
-            throw new IllegalArgumentException("Costs cannot be negative and base HP must be positive");
+    public BuildingDefinition(String code, String name, BuildingCategory category,
+                              String summary, BuildCost cost, int baseHp) {
+        if (code == null || code.isBlank() || name == null || name.isBlank()) {
+            throw new IllegalArgumentException("Code and name are required");
         }
-        this.buildingName = buildingName;
-        this.buildingType = buildingType;
-        this.buildingDesc = buildingDesc;
-        this.coinCost = coinCost;
-        this.stoneCost = stoneCost;
-        this.woodCost = woodCost;
+        if (category == null || cost == null) {
+            throw new IllegalArgumentException("Category and cost are required");
+        }
+        if (baseHp <= 0) {
+            throw new IllegalArgumentException("Base HP must be positive");
+        }
+        this.code = code.trim().toLowerCase();
+        this.name = name.trim();
+        this.category = category;
+        this.summary = summary;
+        this.cost = cost;
         this.baseHp = baseHp;
+        this.unlockedByDefault = true;
     }
+
+    // ----- Getters / setters -----
 
     public Long getDefinitionId() { return definitionId; }
 
-    public String getBuildingName() { return buildingName; }
-    public void setBuildingName(String buildingName) { this.buildingName = buildingName; }
+    /** Serialized as "id" to match the frontend's building.id. */
+    @JsonProperty("id")
+    public String getCode() { return code; }
 
-    public BuildingType getBuildingType() { return buildingType; }
+    public String getName() { return name; }
+    public void setName(String name) { this.name = name; }
 
-    public String getBuildingDesc() { return buildingDesc; }
-    public void setBuildingDesc(String buildingDesc) { this.buildingDesc = buildingDesc; }
+    public BuildingCategory getCategory() { return category; }
+
+    public String getSummary() { return summary; }
+    public void setSummary(String summary) { this.summary = summary; }
 
     public String getImageUrl() { return imageUrl; }
     public void setImageUrl(String imageUrl) { this.imageUrl = imageUrl; }
 
-    public int getCoinCost() { return coinCost; }
-    public int getStoneCost() { return stoneCost; }
-    public int getWoodCost() { return woodCost; }
-    public int getRequiredStudySessions() { return requiredStudySessions; }
-    public int getBaseHp() { return baseHp; }
-    public int getBaseDamage() { return baseDamage; }
-    public int getBaseCapacity() { return baseCapacity; }
-    public int getKnowledgeBonusPercent() { return knowledgeBonusPercent; }
-
-    public void setRequiredStudySessions(int requiredStudySessions) {
-        requireNotNegative(requiredStudySessions);
-        this.requiredStudySessions = requiredStudySessions;
+    public BuildCost getCost() { return cost; }
+    public void setCost(BuildCost cost) {
+        if (cost == null) throw new IllegalArgumentException("Cost is required");
+        this.cost = cost;
     }
 
+    public boolean isUnlockedByDefault() { return unlockedByDefault; }
+    public void setUnlockedByDefault(boolean unlockedByDefault) { this.unlockedByDefault = unlockedByDefault; }
+
+    public int getBaseHp() { return baseHp; }
+
+    public int getBaseDamage() { return baseDamage; }
     public void setBaseDamage(int baseDamage) {
-        requireNotNegative(baseDamage);
+        if (baseDamage < 0) throw new IllegalArgumentException("Damage cannot be negative");
         this.baseDamage = baseDamage;
     }
 
-    public void setBaseCapacity(int baseCapacity) {
-        requireNotNegative(baseCapacity);
-        this.baseCapacity = baseCapacity;
+    public void setStatLabel(String statLabel) { this.statLabel = statLabel; }
+
+    /**
+     * The text the frontend shows under the building name ("16 dps", "Produces stone", ...).
+     * Serialized as "stat". Defense buildings derive it from baseDamage, so it cannot go stale.
+     */
+    public String getStat() {
+        if (baseDamage > 0) {
+            return baseDamage + " dps";
+        }
+        return statLabel == null ? "" : statLabel;
     }
 
-    public void setKnowledgeBonusPercent(int knowledgeBonusPercent) {
-        requireNotNegative(knowledgeBonusPercent);
-        this.knowledgeBonusPercent = knowledgeBonusPercent;
+    /**
+     * Price to upgrade a building of this type from currentLevel to the next level.
+     * Level 1 -> 2 costs exactly the listed cost, level 2 -> 3 costs double, and so on.
+     * This formula is an assumption: change it here if upgrades should scale differently.
+     */
+    public BuildCost getUpgradeCostFrom(int currentLevel) {
+        if (currentLevel < 1) throw new IllegalArgumentException("Level must be at least 1");
+        return cost.times(currentLevel);
     }
 
-    public boolean isUnlockedBy(int studySessionsCompleted) {
-        return studySessionsCompleted >= requiredStudySessions;
+    // Catalog entries are identified by their unique code
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!(o instanceof BuildingDefinition other)) return false;
+        return code != null && code.equals(other.getCode());
     }
 
-    private static void requireNotNegative(int value) {
-        if (value < 0) throw new IllegalArgumentException("Value cannot be negative");
+    @Override
+    public int hashCode() {
+        return code == null ? 0 : code.hashCode();
     }
 }

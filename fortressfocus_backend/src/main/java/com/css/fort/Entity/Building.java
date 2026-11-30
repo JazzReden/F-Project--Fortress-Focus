@@ -4,13 +4,17 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 
 /**
- * One building a player has placed in a castle slot.
- * An empty slot simply has no row. Name, description, icon and costs come from the definition.
+ * One building placed in a castle slot, with its own level and HP.
+ * What kind of building it is (name, category, cost, ...) comes from its BuildingDefinition.
+ * An empty slot simply has no Building row.
  */
 @Entity
 @Table(
         name = "building",
-        uniqueConstraints = @UniqueConstraint(name = "uk_building_castle_slot", columnNames = {"castle_id", "castle_slot"})
+        uniqueConstraints = @UniqueConstraint(
+                name = "uk_building_castle_slot",
+                columnNames = {"castle_id", "castle_slot"}
+        )
 )
 public class Building {
 
@@ -26,11 +30,12 @@ public class Building {
     @JoinColumn(name = "castle_id", nullable = false)
     private CastleBase castle;
 
-    // EAGER so the card/slot can show name, icon and description without extra queries
+    // EAGER: the frontend always needs the name, category and cost to draw a tile
     @ManyToOne(fetch = FetchType.EAGER, optional = false)
     @JoinColumn(name = "definition_id", nullable = false)
     private BuildingDefinition definition;
 
+    // Which of the 12 fixed slots this building sits in (unique per castle)
     @Enumerated(EnumType.STRING)
     @Column(name = "castle_slot", nullable = false, length = 20)
     private CastleSlot slot;
@@ -47,11 +52,17 @@ public class Building {
     protected Building() {}
 
     /**
-     * Create buildings through castle.placeBuilding(definition, slot), which also assigns the castle.
+     * Only CastleBase creates buildings (placeBuilding), which also assigns the castle.
      * The slot must belong to the same category as the building.
      */
-    public Building(BuildingDefinition definition, CastleSlot slot) {
-        requireSlotAccepts(slot, definition.getBuildingType());
+    Building(BuildingDefinition definition, CastleSlot slot) {
+        if (definition == null || slot == null) {
+            throw new IllegalArgumentException("Building and slot are required");
+        }
+        if (definition.getCategory() != slot.getCategory()) {
+            throw new IllegalArgumentException("A " + definition.getCategory().getId()
+                    + " building cannot be placed in a " + slot.getCategory().getId() + " slot");
+        }
         this.definition = definition;
         this.slot = slot;
         this.buildingLvl = 1;
@@ -72,49 +83,36 @@ public class Building {
     public int getBuildingHp() { return buildingHp; }
     public int getMaxBuildingHp() { return maxBuildingHp; }
 
+    // ----- Rules the frontend needs -----
+
+    // Serialized as "core": the UI should disable move and remove for these
+    public boolean isCore() {
+        return definition.getCategory() == BuildingCategory.CORE;
+    }
+
+    // Serialized as "maxLevel": the UI can disable the Upgrade button
+    public boolean isMaxLevel() {
+        return buildingLvl >= MAX_BUILDING_LEVEL;
+    }
+
+    // Serialized as "destroyed"
+    public boolean isDestroyed() {
+        return buildingHp <= 0;
+    }
+
+    /** What the Upgrade button costs right now. Serialized as "upgradeCost". */
+    public BuildCost getUpgradeCost() {
+        return definition.getUpgradeCostFrom(buildingLvl);
+    }
+
     // ----- Behavior -----
 
-    /** Use CastleBase.moveBuilding, which also checks that the target slot is empty. */
-    void moveTo(CastleSlot newSlot) {
-        if (definition.getBuildingType() == BuildingType.MAIN) {
-            throw new IllegalStateException("The main building cannot be moved");
-        }
-        requireSlotAccepts(newSlot, definition.getBuildingType());
-        this.slot = newSlot;
-    }
-
     /**
-     * Exchanges everything except the slot with another building. Used by CastleBase.swapBuildings
-     * so that both rows keep their slot and the unique (castle, slot) rule is never broken.
+     * Raises the level and HP. Charging the player (Materials.spendBuildCost with getUpgradeCost())
+     * belongs in the service, in the same transaction.
      */
-    void swapContentWith(Building other) {
-        BuildingDefinition tmpDefinition = this.definition;
-        int tmpLvl = this.buildingLvl;
-        int tmpHp = this.buildingHp;
-        int tmpMaxHp = this.maxBuildingHp;
-
-        this.definition = other.definition;
-        this.buildingLvl = other.buildingLvl;
-        this.buildingHp = other.buildingHp;
-        this.maxBuildingHp = other.maxBuildingHp;
-
-        other.definition = tmpDefinition;
-        other.buildingLvl = tmpLvl;
-        other.buildingHp = tmpHp;
-        other.maxBuildingHp = tmpMaxHp;
-    }
-
-    // Serialized as "main" so the frontend can disable move/remove for the Keep
-    public boolean isMain() {
-        return definition.getBuildingType() == BuildingType.MAIN;
-    }
-
-    public boolean canLevelUp() {
-        return buildingLvl < MAX_BUILDING_LEVEL;
-    }
-
     public void lvlUp() {
-        if (!canLevelUp()) {
+        if (isMaxLevel()) {
             throw new IllegalStateException("Building is already at max level");
         }
         this.buildingLvl++;
@@ -133,14 +131,31 @@ public class Building {
         this.buildingHp = Math.min(maxBuildingHp, buildingHp + amount);
     }
 
-    // Serialized as "destroyed"
-    public boolean isDestroyed() {
-        return buildingHp <= 0;
+    // ----- Used only by CastleBase -----
+
+    /** Moves to another slot. CastleBase checks that the target is empty and the same category. */
+    void moveTo(CastleSlot newSlot) {
+        this.slot = newSlot;
     }
 
-    private static void requireSlotAccepts(CastleSlot slot, BuildingType type) {
-        if (slot == null || !slot.accepts(type)) {
-            throw new IllegalArgumentException("A " + type + " building cannot be placed in slot " + slot);
-        }
+    /**
+     * Exchanges everything except the slot with another building, so both rows keep their slot
+     * and the unique (castle, slot) rule is never broken, even in the middle of an update.
+     */
+    void swapContentWith(Building other) {
+        BuildingDefinition tmpDefinition = this.definition;
+        int tmpLvl = this.buildingLvl;
+        int tmpHp = this.buildingHp;
+        int tmpMaxHp = this.maxBuildingHp;
+
+        this.definition = other.definition;
+        this.buildingLvl = other.buildingLvl;
+        this.buildingHp = other.buildingHp;
+        this.maxBuildingHp = other.maxBuildingHp;
+
+        other.definition = tmpDefinition;
+        other.buildingLvl = tmpLvl;
+        other.buildingHp = tmpHp;
+        other.maxBuildingHp = tmpMaxHp;
     }
 }
