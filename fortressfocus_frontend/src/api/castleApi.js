@@ -100,3 +100,19 @@ export async function buildBuilding(slotId, code) {
   }
   return apiRequest('/castle/build', { method: 'POST', body: { slotId, code } });
 }
+
+/** Swaps the buildings in two same-category slots, or moves one into an empty slot of that category. */
+export async function rearrangeBuildings(fromSlotId, toSlotId) {
+  if (MOCK) {
+    mockCastle = mockCastle || createMockCastle();
+    const from = mockCastle.slots.find((s) => s.id === fromSlotId);
+    const to = mockCastle.slots.find((s) => s.id === toSlotId);
+    if (!from || !to || from === to || from.category !== to.category) throw new ApiError(400, 'Buildings can only be rearranged within the same category.');
+    if (from.category === 'core') throw new ApiError(409, 'The Keep and Housing cannot be moved.');
+    if (!from.building) throw new ApiError(409, `There is no building in ${fromSlotId}`);
+    [from.building, to.building] = [to.building, from.building];
+    for (const slot of [from, to]) slot.canBuild = !slot.building;
+    return withOptions(mockCastle);
+  }
+  return apiRequest('/castle/rearrange', { method: 'POST', body: { fromSlotId, toSlotId } });
+}

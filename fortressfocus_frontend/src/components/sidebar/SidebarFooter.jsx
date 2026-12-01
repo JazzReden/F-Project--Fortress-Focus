@@ -2,7 +2,7 @@ import React from 'react';
 import { useGame } from '../../context/GameContext';
 import { CATEGORIES } from '../../data/gameData';
 
-/** Pinned bottom of the sidebar: category description (when open) and the Rearrange toggle. */
+/** Pinned bottom of the sidebar: category description (when open) and the Rearrange toggle (Cancel while the mode is on). */
 export default function SidebarFooter({ categoryId }) {
   const { state, dispatch } = useGame();
   const category = CATEGORIES.find((c) => c.id === categoryId);
@@ -17,7 +17,7 @@ export default function SidebarFooter({ categoryId }) {
         aria-pressed={state.rearranging}
         onClick={() => dispatch({ type: 'TOGGLE_REARRANGE' })}
       >
-        {state.rearranging ? 'Done' : 'Rearrange'}
+        {state.rearranging ? 'Cancel' : 'Rearrange'}
       </button>
     </div>
   );

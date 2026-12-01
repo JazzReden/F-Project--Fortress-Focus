@@ -105,6 +105,51 @@ public class CastleService {
         }
     }
 
+    /**
+     * Rearranges the castle: swaps the buildings in two slots of the same category, or moves a
+     * building into an empty slot of that category. Core buildings (Keep, Housing) cannot move.
+     * Free of charge. 400 for unknown or mismatched slots, 409 for a rule problem.
+     */
+    public CastleResponse rearrange(Long userId, String fromId, String toId) {
+        ensureCastle(userId);
+        CastleSlot from;
+        CastleSlot to;
+        try {
+            from = CastleSlot.fromId(fromId);
+            to = CastleSlot.fromId(toId);
+        } catch (IllegalArgumentException e) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Unknown castle slot.");
+        }
+        if (from == to) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Pick two different slots.");
+        }
+        if (from.getCategory() != to.getCategory()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Buildings can only be rearranged within the same category.");
+        }
+        if (!from.getCategory().isBuildable()) {
+            throw new ApiException(HttpStatus.CONFLICT, "The Keep and Housing cannot be moved.");
+        }
+
+        try {
+            return tx.execute(status -> {
+                CastleBase castle = loadCastle(userId);
+                try {
+                    if (castle.isSlotEmpty(to)) {
+                        castle.moveBuilding(from, to);
+                    } else {
+                        castle.swapBuildings(from, to);
+                    }
+                } catch (IllegalStateException e) {
+                    throw new ApiException(HttpStatus.CONFLICT, e.getMessage());
+                }
+                castles.flush();
+                return view(userId);
+            });
+        } catch (ObjectOptimisticLockingFailureException | DataIntegrityViolationException e) {
+            throw new ApiException(HttpStatus.CONFLICT, "Your castle changed. Please try again.");
+        }
+    }
+
     // ----- Internal helpers -----
 
     /** Inserts the starter castle when missing. A concurrent duplicate (unique user_id) is ignored. */

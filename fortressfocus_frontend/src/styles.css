@@ -540,3 +540,6 @@ button { font: inherit; color: inherit; }
 .build-panel__free { margin: 0; color: var(--accent); font-size: 12px; }
 button.build-card, button.building-row { width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; }
 button.build-card:hover, button.building-row:hover { border-color: var(--text-muted); }
+
+/* Rearrange mode: tiles that cannot be picked */
+.tile--unavailable { opacity: 0.35; cursor: not-allowed; }

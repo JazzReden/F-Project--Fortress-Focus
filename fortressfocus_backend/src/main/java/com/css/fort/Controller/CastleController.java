@@ -2,6 +2,7 @@ package com.css.fort.Controller;
 
 import com.css.fort.Dto.BuildRequest;
 import com.css.fort.Dto.CastleResponse;
+import com.css.fort.Dto.RearrangeRequest;
 import jakarta.validation.Valid;
 import com.css.fort.Service.CastleService;
 import org.springframework.security.core.Authentication;
@@ -32,5 +33,11 @@ public class CastleController {
     @PostMapping("/build")
     public CastleResponse build(Authentication authentication, @Valid @RequestBody BuildRequest request) {
         return castleService.build((Long) authentication.getPrincipal(), request.slotId(), request.code());
+    }
+
+    /** Swaps two buildings of the same category (or moves one into an empty slot of that category). */
+    @PostMapping("/rearrange")
+    public CastleResponse rearrange(Authentication authentication, @Valid @RequestBody RearrangeRequest request) {
+        return castleService.rearrange((Long) authentication.getPrincipal(), request.fromSlotId(), request.toSlotId());
     }
 }

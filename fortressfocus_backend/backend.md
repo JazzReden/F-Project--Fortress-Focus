@@ -180,6 +180,7 @@ Accounts created before this change have no castle; `GET /api/castle` creates th
 | Method | Path | Result |
 |---|---|---|
 | GET | `/api/castle` | `{ castleLvl, visualTier, defenderPower, healthPoints, maxHealthPoints, slots[], options[], materials }` |
+| POST | `/api/castle/rearrange` | Body `{ "fromSlotId": "slot-6", "toSlotId": "slot-9" }`. Swaps two buildings of the same category, or moves one into an empty slot of that category. Free. Returns the same body as GET. |
 | POST | `/api/castle/build` | Body `{ "slotId": "slot-6", "code": "quarry" }`. Builds it and returns the same body as GET. |
 
 `slots[]` has all 12 slots: `{ id, col, row, rowSpan, category, building|null, canBuild }`. `building` is `{ buildingId, code, name, category, summary, level, hp, maxHp }`. `canBuild` is true for any empty slot.
@@ -187,6 +188,9 @@ Accounts created before this change have no castle; `GET /api/castle` creates th
 `options[]` is everything the player can build: `{ code, name, category, summary, cost, built, lockedReason }`. `cost` is the price of the NEXT copy; `lockedReason` is null when buildable ("Already built." or "Build your second Housing first.").
 
 Errors use `{ message, fieldErrors }`: **400** unknown slot/building or wrong category for the slot; **409** slot taken, limit reached, second-housing rule, not enough materials, or two purchases colliding; **401** not signed in.
+
+## Rearrange rules
+`CastleService.rearrange` uses `CastleBase.swapBuildings` / `moveBuilding`. 400: unknown slot, same slot, or different categories. 409: Keep/Housing (core) cannot move, or the source slot is empty. Swapping exchanges the contents (building type, level, HP) so the unique (castle, slot) key is never broken.
 
 ## Building costs (CatalogSeeder + BuildRules)
 Costs are coins / knowledge / stones / woods. Edit `CatalogSeeder` and restart to change a price.
@@ -215,7 +219,7 @@ Rules in `BuildRules`: the 2nd Quarry / Lumber Hut needs the 2nd Housing built f
 | `Service/BuildRules` | Limits, the second-housing rule and the 2nd quarry/lumber price. |
 | `Service/CastleService` | `createStarterCastle`, `getCastle`, `build`. Uses `TransactionTemplate` so a purchase (check slot, check balance, spend, place) is one transaction. |
 | `Controller/CastleController` | The two endpoints. |
-| `Dto/BuildRequest` | Body of `POST /build`. |
+| `Dto/BuildRequest`, `Dto/RearrangeRequest` | Bodies of `POST /build` and `POST /rearrange`. |
 | `Dto/CastleResponse` | Response records (slots, cost, buildings, balances). |
 
 ## Changed

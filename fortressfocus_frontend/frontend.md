@@ -291,3 +291,11 @@ The grid, the sidebar and the costs all come from `GET /api/castle` for the sign
 | `components/sidebar/CategoryView.jsx`, `BuildingRow.jsx` | One category's placed buildings. |
 
 All header pages (Study Timer, Brewery, Defense, Levels) stay "Coming soon" placeholders. `CostList.jsx` and the static catalog were removed.
+
+### Rearrange flow
+1. Click **Rearrange** in the sidebar footer: the mode turns on, the footer button becomes **Cancel**, and the sidebar shows `RearrangePanel`.
+2. Click the building to move (Keep and Housing are disabled). It becomes the first pick.
+3. Click a second building of the **same category** (or an empty tile of that category to move there). Other categories are dimmed.
+4. Click **Rearrange** in the sidebar to apply it (`POST /api/castle/rearrange`). The mode turns off and the grid shows the new layout.
+
+State: `picks` and `rearranging` in `GameContext` (`PICK_SLOT`, `REARRANGE_DONE`, `nextPicks()` holds the picking rules). New file `components/sidebar/RearrangePanel.jsx`; `CastleGrid` routes tile clicks to `PICK_SLOT` while the mode is on. Mock mode implements the same swap/move.
