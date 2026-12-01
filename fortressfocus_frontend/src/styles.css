@@ -543,3 +543,4 @@ button.build-card:hover, button.building-row:hover { border-color: var(--text-mu
 
 /* Rearrange mode: tiles that cannot be picked */
 .tile--unavailable { opacity: 0.35; cursor: not-allowed; }
+.page-placeholder .back-button { margin-bottom: 20px; }

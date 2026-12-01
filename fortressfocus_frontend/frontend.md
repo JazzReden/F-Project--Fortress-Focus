@@ -299,3 +299,8 @@ All header pages (Study Timer, Brewery, Defense, Levels) stay "Coming soon" plac
 4. Click **Rearrange** in the sidebar to apply it (`POST /api/castle/rearrange`). The mode turns off and the grid shows the new layout.
 
 State: `picks` and `rearranging` in `GameContext` (`PICK_SLOT`, `REARRANGE_DONE`, `nextPicks()` holds the picking rules). New file `components/sidebar/RearrangePanel.jsx`; `CastleGrid` routes tile clicks to `PICK_SLOT` while the mode is on. Mock mode implements the same swap/move.
+
+### Back buttons
+- `components/sidebar/BackButton.jsx`: "Back to Build Menu" (or "Back to Defense/Resource/Special" when you came from a category list) at the top of `BuildSlotPanel` and `BuildingPanel`. It dispatches `CLEAR_SELECTION`, which closes the panel.
+- `pages/PlaceholderPage.jsx`: every coming-soon page (Study Timer, Brewery, Defense, Levels) has "Back to Castle" at the top.
+- Rearrange mode keeps its own **Cancel** button; the category list keeps its "Back to Build Menu".

@@ -1,5 +1,6 @@
 import React from 'react';
 import { useGame } from '../../context/GameContext';
+import BackButton from './BackButton';
 import { useAuth } from '../../context/AuthContext';
 import { COST_LABELS } from '../../data/gameData';
 
@@ -51,11 +52,12 @@ function OptionCard({ option, slotId }) {
 
 /** Sidebar panel for an empty tile: everything that fits that slot's category, with costs and Build buttons. */
 export default function BuildSlotPanel({ slot }) {
-  const { state, dispatch } = useGame();
+  const { state } = useGame();
   const options = state.castle.options.filter((o) => o.category === slot.category);
 
   return (
     <div className="build-panel">
+      <BackButton />
       <p className="eyebrow">Empty {slot.category} slot</p>
       <h2 className="build-panel__title">Build</h2>
 
@@ -69,9 +71,6 @@ export default function BuildSlotPanel({ slot }) {
         <OptionCard key={option.code} option={option} slotId={slot.id} />
       ))}
 
-      <button type="button" className="btn btn--block" onClick={() => dispatch({ type: 'SELECT_SLOT', slotId: slot.id })}>
-        Cancel
-      </button>
     </div>
   );
 }

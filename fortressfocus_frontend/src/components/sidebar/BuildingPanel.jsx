@@ -1,5 +1,6 @@
 import React from 'react';
 import { useGame } from '../../context/GameContext';
+import BackButton from './BackButton';
 import { useAuth } from '../../context/AuthContext';
 
 /**
@@ -12,6 +13,7 @@ export default function BuildingPanel({ building }) {
 
   return (
     <div className="build-panel">
+      <BackButton />
       <p className="eyebrow">{building.category}</p>
       <h2 className="build-panel__title">{building.name}</h2>
       <p className="build-panel__summary">{building.summary}</p>

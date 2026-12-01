@@ -60,6 +60,8 @@ function gameReducer(state, action) {
     case 'SELECT_SLOT':
       // Clicking the selected tile again deselects it.
       return { ...state, selectedSlotId: state.selectedSlotId === action.slotId ? null : action.slotId };
+    case 'CLEAR_SELECTION':
+      return { ...state, selectedSlotId: null, castleError: '' };
     case 'TOGGLE_REARRANGE':
       // Entering or leaving the mode clears any tile selection and picks.
       return { ...state, rearranging: !state.rearranging, selectedSlotId: null, picks: [], castleError: '' };
