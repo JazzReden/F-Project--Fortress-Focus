@@ -1,10 +1,11 @@
 import React from 'react';
+import BuildingIcon from '../castle/BuildingIcon';
 
-/** Placeholder artwork with a caption. variant: 'banner' (crossed box) or 'star'. */
+/** Artwork with a caption. variant: 'banner' shows the Keep (login), 'star' the Wizard Tower (register). */
 export default function AuthArt({ variant = 'banner', caption }) {
   return (
     <div className="auth-art__inner">
-      <div className={variant === 'star' ? 'art-star' : 'art-banner'} role="img" aria-label="Placeholder artwork" />
+      <BuildingIcon code={variant === 'star' ? 'wizard-tower' : 'keep'} size={160} />
       <p className="art-caption">{caption}</p>
     </div>
   );

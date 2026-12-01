@@ -304,3 +304,19 @@ State: `picks` and `rearranging` in `GameContext` (`PICK_SLOT`, `REARRANGE_DONE`
 - `components/sidebar/BackButton.jsx`: "Back to Build Menu" (or "Back to Defense/Resource/Special" when you came from a category list) at the top of `BuildSlotPanel` and `BuildingPanel`. It dispatches `CLEAR_SELECTION`, which closes the panel.
 - `pages/PlaceholderPage.jsx`: every coming-soon page (Study Timer, Brewery, Defense, Levels) has "Back to Castle" at the top.
 - Rearrange mode keeps its own **Cancel** button; the category list keeps its "Back to Build Menu".
+
+## 13. Icons and images (PNG)
+
+All placeholders are replaced with transparent PNGs in `public/icons/` (Vite serves `public/` from the site root).
+
+| Folder | Files | Used by |
+|---|---|---|
+| `public/icons/buildings/` (256 px, full color) | `keep, housing, quarry, lumber-hut, wizard-tower, archer-tower, ballista, crossbow-tower, tesla-tower, study-hall, brewery` `.png` | Castle tiles, sidebar cards and rows, building panel, build options, login/register art. File name = the backend building `code`. |
+| `public/icons/ui/` (64 px, white) | `chevron, chevron-down, back, theme, logout, lock, upgrade` `.png` | `Icon`: painted with CSS `mask-image`, so they take the text color and work in the dark and light themes. |
+| `public/icons/ui/` (64 px, color) | `coins, knowledge, stone, wood, diamond, logo` `.png` | Cost rows, the Knowledge pill, the header logo. |
+
+Code: `data/icons.js` (paths and name lists), `components/layout/Icon.jsx` (UI and resource icons), `components/castle/BuildingIcon.jsx` (building pictures; hides itself if a file is missing). Cost rows use the resource keys `coins, knowledge, stones, woods`.
+
+**Adding a building later:** put `public/icons/buildings/<code>.png` (same code as the backend catalog). No code change is needed.
+
+**Replacing a picture:** overwrite the PNG with one of the same name (transparent background; 256x256 for buildings). `tools/make_icons.py` is the script that drew the current set (`python3 tools/make_icons.py public/icons`, needs Pillow); re-running it overwrites any hand-made replacements.

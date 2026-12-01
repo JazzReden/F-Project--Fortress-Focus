@@ -1,7 +1,8 @@
 import React from 'react';
+import BuildingIcon from './BuildingIcon';
 
 /**
- * One castle grid cell. A placed building shows its name; an empty core slot is a clickable
+ * One castle grid cell. A placed building shows its picture and name; an empty core slot is a clickable
  * "+" build tile for any category (the sidebar then lists what fits).
  */
 export default function BuildingTile({ slot, highlighted, selected, rearranging, unavailable, onSelect }) {
@@ -28,7 +29,16 @@ export default function BuildingTile({ slot, highlighted, selected, rearranging,
       aria-label={buildable ? `Build in ${slot.category} slot` : undefined}
       onClick={onSelect}
     >
-      {building ? building.name : buildable && !rearranging ? '+' : ''}
+      {building ? (
+        <>
+          <BuildingIcon code={building.code} size={slot.rowSpan > 1 ? 128 : 88} />
+          <span className="tile__name">{building.name}</span>
+        </>
+      ) : buildable && !rearranging ? (
+        '+'
+      ) : (
+        ''
+      )}
     </button>
   );
 }

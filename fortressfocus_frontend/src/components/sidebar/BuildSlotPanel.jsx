@@ -2,6 +2,8 @@ import React from 'react';
 import { useGame } from '../../context/GameContext';
 import BackButton from './BackButton';
 import { useAuth } from '../../context/AuthContext';
+import Icon from '../layout/Icon';
+import BuildingIcon from '../castle/BuildingIcon';
 import { COST_LABELS } from '../../data/gameData';
 
 // Which balance on the signed-in user pays each cost key.
@@ -22,7 +24,10 @@ function OptionCard({ option, slotId }) {
 
   return (
     <div className="build-panel__option">
-      <h3 className="build-panel__name">{option.name}</h3>
+      <div className="build-panel__head">
+        <BuildingIcon code={option.code} size={48} />
+        <h3 className="build-panel__name">{option.name}</h3>
+      </div>
       <p className="build-panel__summary">{option.summary}</p>
 
       {keys.length === 0 ? (
@@ -33,7 +38,10 @@ function OptionCard({ option, slotId }) {
             const have = user[BALANCE_KEY[key]] ?? 0;
             return (
               <li key={key} className={have < option.cost[key] ? 'build-panel__cost build-panel__cost--short' : 'build-panel__cost'}>
-                <span>{COST_LABELS[key]}</span>
+                <span className="build-panel__label">
+                  <Icon name={key} size={16} />
+                  {COST_LABELS[key]}
+                </span>
                 <span>
                   {option.cost[key]} <span className="build-panel__have">(you have {have})</span>
                 </span>

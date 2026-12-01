@@ -5,7 +5,7 @@ import Icon from './Icon';
 export default function KnowledgeCount({ count }) {
   return (
     <div className="pill">
-      <Icon name="dot" size={8} />
+      <Icon name="knowledge" size={16} />
       <span>{count} Knowledge</span>
     </div>
   );

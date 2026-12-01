@@ -80,16 +80,23 @@ button { font: inherit; color: inherit; }
 
 /* ---------- 3. Shared pieces ---------- */
 
-/* Placeholder icon: outlined box; named variants only change the shape */
+/* Interface icon: a white PNG used as a mask, so it takes the current text color (both themes) */
 .icon {
   display: inline-block;
   flex-shrink: 0;
-  border: 1px solid currentColor;
-  border-radius: 3px;
-  opacity: 0.55;
+  background-color: currentColor;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: contain;
+  mask-size: contain;
   vertical-align: middle;
 }
-.icon[data-icon='dot'] { border-radius: 50%; background: currentColor; }
+/* Full-color icons (coins, knowledge, ...) are plain images */
+.icon--color { background: none; object-fit: contain; }
+.building-icon { display: block; object-fit: contain; pointer-events: none; user-select: none; }
+.building-icon--hero { margin: 0 auto; }
 
 /* Buttons */
 .btn {
@@ -544,3 +551,14 @@ button.build-card:hover, button.building-row:hover { border-color: var(--text-mu
 /* Rearrange mode: tiles that cannot be picked */
 .tile--unavailable { opacity: 0.35; cursor: not-allowed; }
 .page-placeholder .back-button { margin-bottom: 20px; }
+
+/* Icons in tiles, cards and panels */
+.logo { flex-direction: row; align-items: center; gap: 10px; }
+.logo__text { display: flex; flex-direction: column; }
+.tile { flex-direction: column; gap: 6px; }
+.tile__name { font-size: 11px; line-height: 1.2; }
+.build-card, .building-row { gap: 12px; }
+.build-card__name { flex: 1; }
+.build-panel__head { display: flex; align-items: center; gap: 10px; }
+.build-panel__label { display: inline-flex; align-items: center; gap: 6px; }
+.btn .icon, .back-button .icon { opacity: 0.9; }

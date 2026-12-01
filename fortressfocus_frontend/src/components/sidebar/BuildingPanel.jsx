@@ -1,6 +1,8 @@
 import React from 'react';
+import BuildingIcon from '../castle/BuildingIcon';
 import { useGame } from '../../context/GameContext';
 import BackButton from './BackButton';
+import Icon from '../layout/Icon';
 import { useAuth } from '../../context/AuthContext';
 
 /**
@@ -14,6 +16,7 @@ export default function BuildingPanel({ building }) {
   return (
     <div className="build-panel">
       <BackButton />
+      <BuildingIcon code={building.code} size={96} className="building-icon--hero" />
       <p className="eyebrow">{building.category}</p>
       <h2 className="build-panel__title">{building.name}</h2>
       <p className="build-panel__summary">{building.summary}</p>
@@ -24,7 +27,10 @@ export default function BuildingPanel({ building }) {
       {building.code === 'study-hall' && (
         <>
           <div className="build-panel__cost">
-            <span>Knowledge</span>
+            <span className="build-panel__label">
+              <Icon name="knowledge" size={16} />
+              Knowledge
+            </span>
             <span>{user.knowledge}</span>
           </div>
           <button type="button" className="btn btn--block btn--primary" onClick={() => dispatch({ type: 'NAVIGATE', page: 'timer' })}>

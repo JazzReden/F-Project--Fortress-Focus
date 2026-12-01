@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import Icon from './Icon';
 
 /** Signs the player out and returns to the login page. */
 export default function LogoutButton() {
@@ -14,7 +15,8 @@ export default function LogoutButton() {
 
   return (
     <button type="button" className="btn btn--danger btn--small" onClick={handleClick} disabled={busy}>
-      Log-out
+      <Icon name="logout" size={12} />
+      <span>Log-out</span>
     </button>
   );
 }
