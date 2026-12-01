@@ -8,17 +8,14 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 
 /**
  * One castle per user, with the single fixed layout described in CastleSlot.
- * The database only stores which Building sits in which slot (empty slots have no row)
- * and which locked buildings this player has unlocked.
+ * The database only stores which Building sits in which slot (empty slots have no row).
  */
 @Entity
 @Table(name = "castle_base")
@@ -56,16 +53,6 @@ public class CastleBase {
     @OneToMany(mappedBy = "castle", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("storedId ASC")
     private List<StoredBuilding> storedBuildings = new ArrayList<>();
-
-    // Locked buildings this player has unlocked (buildings with unlockedByDefault are always available)
-    @JsonIgnore
-    @ManyToMany
-    @JoinTable(
-            name = "castle_unlocked_building",
-            joinColumns = @JoinColumn(name = "castle_id"),
-            inverseJoinColumns = @JoinColumn(name = "definition_id")
-    )
-    private Set<BuildingDefinition> unlockedBuildings = new HashSet<>();
 
     @Column(nullable = false)
     private int visualTier;
@@ -164,23 +151,6 @@ public class CastleBase {
         return views;
     }
 
-    // ----- Locked / unlocked buildings -----
-
-    public boolean isUnlocked(BuildingDefinition definition) {
-        return definition.isUnlockedByDefault() || unlockedBuildings.contains(definition);
-    }
-
-    /**
-     * Marks a locked building as available to this player (the frontend's Unlock button).
-     * Charging the player belongs in the service, in the same transaction.
-     */
-    public void unlock(BuildingDefinition definition) {
-        if (isUnlocked(definition)) {
-            throw new IllegalStateException(definition.getName() + " is already unlocked");
-        }
-        unlockedBuildings.add(definition);
-    }
-
     // ----- Slots and buildings -----
 
     public Optional<Building> getBuildingAt(CastleSlot slot) {
@@ -193,7 +163,7 @@ public class CastleBase {
 
     /**
      * Places a new building into an empty slot of the matching category. The building must be
-     * buildable (not core) and unlocked for this player. Charging the player (Materials.spendBuildCost)
+     * buildable (not core). Charging the player (Materials.spendBuildCost)
      * belongs in the service, in the same transaction.
      */
     public Building placeBuilding(BuildingDefinition definition, CastleSlot slot) {
@@ -202,9 +172,6 @@ public class CastleBase {
         }
         if (!definition.getCategory().isBuildable()) {
             throw new IllegalArgumentException("Core buildings cannot be placed");
-        }
-        if (!isUnlocked(definition)) {
-            throw new IllegalStateException(definition.getName() + " is locked");
         }
         return place(definition, slot);
     }

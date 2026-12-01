@@ -33,6 +33,7 @@ export default function BuildingTile({ slot, highlighted, selected, rearranging,
         <>
           <BuildingIcon code={building.code} size={slot.rowSpan > 1 ? 128 : 88} />
           <span className="tile__name">{building.name}</span>
+          {building.maxLevel > 1 && <span className="tile__level">Lv {building.level}</span>}
         </>
       ) : buildable && !rearranging ? (
         '+'

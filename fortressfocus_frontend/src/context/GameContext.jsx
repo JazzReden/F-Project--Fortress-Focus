@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useReducer, useRef } from 'react';
 import { INITIAL_KNOWLEDGE } from '../data/gameData';
 import { useAuth } from './AuthContext';
-import { buildBuilding, equipBuilding, fetchCastle, rearrangeBuildings, unequipBuilding } from '../api/castleApi';
+import { buildBuilding, equipBuilding, fetchCastle, rearrangeBuildings, unequipBuilding, upgradeBuilding } from '../api/castleApi';
 
 // Shared UI/game state, updated through one reducer.
 //   page             which header page is showing
@@ -105,6 +105,9 @@ function gameReducer(state, action) {
     case 'BUILD_DONE':
       // New castle from the backend; close the build panel.
       return { ...withCastle(state, action.castle), building: false, selectedSlotId: null, selectedStoredId: null, castleError: '' };
+    case 'UPGRADE_DONE':
+      // Same as a refresh, but also ends the in-flight state; the selected building stays selected.
+      return { ...withCastle(state, action.castle), building: false, castleError: '' };
     case 'REARRANGE_DONE':
       return { ...withCastle(state, action.castle), building: false, rearranging: false, picks: [], castleError: '' };
     case 'BUILD_FAILED':
@@ -116,7 +119,7 @@ function gameReducer(state, action) {
   }
 }
 
-/** Provides { state, dispatch, loadCastle, build, rearrange, unequip, equip } to the whole app. */
+/** Provides { state, dispatch, loadCastle, build, rearrange, unequip, equip, upgrade } to the whole app. */
 export function GameProvider({ children }) {
   const [state, dispatch] = useReducer(gameReducer, initialState);
   const { updateMaterials } = useAuth();
@@ -200,6 +203,9 @@ export function GameProvider({ children }) {
   /** Swaps (or moves) the two picked slots. Free. */
   const rearrange = useCallback((from, to) => run(() => rearrangeBuildings(from, to), 'REARRANGE_DONE', 'Could not rearrange.'), [run]);
 
+  /** Upgrades the building in `slotId` one level; the panel stays open and shows the new level. */
+  const upgrade = useCallback((slotId) => run(() => upgradeBuilding(slotId), 'UPGRADE_DONE', 'Could not upgrade.'), [run]);
+
   /** Takes a defense or resource building off the grid into storage. */
   const unequip = useCallback((slotId) => run(() => unequipBuilding(slotId), 'BUILD_DONE', 'Could not unequip.'), [run]);
 
@@ -207,7 +213,7 @@ export function GameProvider({ children }) {
   const equip = useCallback((storedId, slotId) => run(() => equipBuilding(storedId, slotId), 'BUILD_DONE', 'Could not place the building.'), [run]);
 
   return (
-    <GameContext.Provider value={{ state, dispatch, loadCastle, build, rearrange, unequip, equip }}>{children}</GameContext.Provider>
+    <GameContext.Provider value={{ state, dispatch, loadCastle, build, rearrange, unequip, equip, upgrade }}>{children}</GameContext.Provider>
   );
 }
 

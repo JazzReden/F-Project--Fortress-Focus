@@ -51,6 +51,11 @@ public class StoredBuilding {
     public int getBuildingHp() { return buildingHp; }
     public int getMaxBuildingHp() { return maxBuildingHp; }
 
+    public int getMaxLevel() { return Building.maxLevelFor(definition.getCategory()); }
+    public int getProductionPerMinute() { return Building.productionAt(definition.getCategory(), buildingLvl); }
+    public int getStorageCapacity() { return Building.storageAt(definition.getCategory(), buildingLvl); }
+    public String getStatLabel() { return definition.getStatAtLevel(buildingLvl); }
+
     void setCastle(CastleBase castle) { this.castle = castle; }
 
     /** Replaces the content (used when swapping with a placed building). */

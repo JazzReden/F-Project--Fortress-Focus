@@ -21,7 +21,13 @@ import java.time.Instant;
 )
 public class Building {
 
+    // Highest level a defense building can reach. Resource buildings stop at 3, core and special at 1.
     public static final int MAX_BUILDING_LEVEL = 20;
+    public static final int MAX_RESOURCE_LEVEL = 3;
+
+    // Resource buildings: level 1 output and storage; every level above adds +50% of these.
+    public static final int BASE_PRODUCTION_PER_MINUTE = 10;
+    public static final int BASE_STORAGE = 250;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -129,10 +135,47 @@ public class Building {
         return definition.getCategory() == BuildingCategory.CORE;
     }
 
+    /** Highest level for a category: defense 20, resource 3, core and special stay at 1. */
+    public static int maxLevelFor(BuildingCategory category) {
+        return switch (category) {
+            case DEFENSE -> MAX_BUILDING_LEVEL;
+            case RESOURCE -> MAX_RESOURCE_LEVEL;
+            default -> 1;
+        };
+    }
+
+    public int getMaxLevel() {
+        return maxLevelFor(definition.getCategory());
+    }
+
     // Serialized as "maxLevel": the UI can disable the Upgrade button
     public boolean isMaxLevel() {
-        return buildingLvl >= MAX_BUILDING_LEVEL;
+        return buildingLvl >= getMaxLevel();
     }
+
+    /** Resource output per minute at a level: 10, 15, 20 (+50% of the base per level). 0 for other buildings. */
+    public static int productionAt(BuildingCategory category, int level) {
+        return category == BuildingCategory.RESOURCE ? BASE_PRODUCTION_PER_MINUTE + 5 * (level - 1) : 0;
+    }
+
+    /** Storage this building adds at a level: 250, 375, 500 (+50% of the base per level). 0 for other buildings. */
+    public static int storageAt(BuildingCategory category, int level) {
+        return category == BuildingCategory.RESOURCE ? BASE_STORAGE + 125 * (level - 1) : 0;
+    }
+
+    /** HP gained when reaching a level. Always a multiple of 10, so HP stays divisible by 10. */
+    public static int hpGainAt(int level) {
+        return 10 * level + 90;
+    }
+
+    public int getProductionPerMinute() { return productionAt(definition.getCategory(), buildingLvl); }
+    public int getStorageCapacity() { return storageAt(definition.getCategory(), buildingLvl); }
+
+    /** Damage per second at the current level (defense only, else 0). */
+    public int getDamage() { return definition.getDamageAtLevel(buildingLvl); }
+
+    /** "14 dps" for defense buildings, null for all others. */
+    public String getStatLabel() { return definition.getStatAtLevel(buildingLvl); }
 
     // Serialized as "destroyed"
     public boolean isDestroyed() {
@@ -147,7 +190,7 @@ public class Building {
     // ----- Behavior -----
 
     /**
-     * Raises the level and HP. Charging the player (Materials.spendBuildCost with getUpgradeCost())
+     * Raises the level and HP (damage, output and storage follow from the level). Charging the player (Materials.spendBuildCost with getUpgradeCost())
      * belongs in the service, in the same transaction.
      */
     public void lvlUp() {
@@ -155,7 +198,7 @@ public class Building {
             throw new IllegalStateException("Building is already at max level");
         }
         this.buildingLvl++;
-        int hpGain = 10 * this.buildingLvl + 90;
+        int hpGain = hpGainAt(this.buildingLvl);
         this.maxBuildingHp += hpGain;
         this.buildingHp += hpGain;
     }

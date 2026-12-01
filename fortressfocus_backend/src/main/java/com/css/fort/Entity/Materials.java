@@ -11,11 +11,11 @@ import jakarta.persistence.*;
 @Table(name = "materials")
 public class Materials {
 
-    public static final int STARTING_COINS = 500;
+    public static final int STARTING_COINS = 1000;
     public static final int STARTING_DIAMONDS = 50;
     public static final int STARTING_STONE = 200;
     public static final int STARTING_WOOD = 200;
-    public static final int STARTING_KNOWLEDGE = 20;
+    public static final int STARTING_KNOWLEDGE = 200;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

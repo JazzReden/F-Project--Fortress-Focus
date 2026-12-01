@@ -33,38 +33,54 @@ public record CastleResponse(
         }
     }
 
-    /** A placed building; null in a slot means the slot is empty. */
+    /** What the next level will give, for the Upgrade preview. */
+    public record NextLevelResponse(int level, int maxHp, String statLabel, int perMinute, int storage) {}
+
+    /**
+     * A placed building (null in a slot means empty). statLabel is "N dps" for defense, null for the rest.
+     * perMinute / storage are 0 unless it is a resource building. upgradeCost and next are null at max level.
+     */
     public record BuildingResponse(Long buildingId, String code, String name, String category, String summary,
-                                   int level, int hp, int maxHp, String produces, int perMinute, boolean canUnequip) {
+                                   int level, int maxLevel, int hp, int maxHp, String statLabel,
+                                   String produces, int perMinute, int storage, boolean canUnequip,
+                                   CostResponse upgradeCost, NextLevelResponse next) {
         public static BuildingResponse from(Building b) {
+            var category = b.getDefinition().getCategory();
+            int next = b.getBuildingLvl() + 1;
+            boolean max = b.isMaxLevel();
             return new BuildingResponse(
                     b.getBuildingId(),
                     b.getDefinition().getCode(),
                     b.getDefinition().getName(),
-                    b.getDefinition().getCategory().getId(),
+                    category.getId(),
                     b.getDefinition().getSummary(),
-                    b.getBuildingLvl(), b.getBuildingHp(), b.getMaxBuildingHp(),
+                    b.getBuildingLvl(), b.getMaxLevel(), b.getBuildingHp(), b.getMaxBuildingHp(),
+                    b.getStatLabel(),
                     BuildRules.produces(b.getDefinition().getCode()),
-                    BuildRules.produces(b.getDefinition().getCode()) == null ? 0 : BuildRules.PRODUCTION_PER_MINUTE,
-                    CastleBase.canUnequip(b));
+                    b.getProductionPerMinute(), b.getStorageCapacity(),
+                    CastleBase.canUnequip(b),
+                    max ? null : CostResponse.from(b.getUpgradeCost()),
+                    max ? null : new NextLevelResponse(next, b.getMaxBuildingHp() + Building.hpGainAt(next),
+                            b.getDefinition().getStatAtLevel(next),
+                            Building.productionAt(category, next), Building.storageAt(category, next)));
         }
     }
 
     /** An unequipped building waiting in storage. */
     public record StoredResponse(Long storedId, String code, String name, String category, String summary,
-                                 int level, int hp, int maxHp, String produces, int perMinute) {
+                                 int level, int maxLevel, int hp, int maxHp, String statLabel,
+                                 String produces, int perMinute, int storage) {
         public static StoredResponse from(StoredBuilding s) {
-            String code = s.getDefinition().getCode();
-            String produces = BuildRules.produces(code);
-            return new StoredResponse(s.getStoredId(), code, s.getDefinition().getName(),
+            return new StoredResponse(s.getStoredId(), s.getDefinition().getCode(), s.getDefinition().getName(),
                     s.getDefinition().getCategory().getId(), s.getDefinition().getSummary(),
-                    s.getBuildingLvl(), s.getBuildingHp(), s.getMaxBuildingHp(),
-                    produces, produces == null ? 0 : BuildRules.PRODUCTION_PER_MINUTE);
+                    s.getBuildingLvl(), s.getMaxLevel(), s.getBuildingHp(), s.getMaxBuildingHp(), s.getStatLabel(),
+                    BuildRules.produces(s.getDefinition().getCode()),
+                    s.getProductionPerMinute(), s.getStorageCapacity());
         }
     }
 
     /**
-     * Resource production: output per minute and storage cap (250 per equipped Quarry / Lumber Hut),
+     * Resource production: output per minute and storage cap (summed over the equipped Quarries / Lumber Huts, by level),
      * seconds until the next payout (-1 when nothing produces) and what THIS request just paid out.
      */
     public record ProductionResponse(int stonePerMinute, int woodPerMinute, int stoneCap, int woodCap,
@@ -72,7 +88,7 @@ public record CastleResponse(
 
     /** A building the player can build, with the price of the NEXT copy. lockedReason is null when buildable. */
     public record BuildOptionResponse(String code, String name, String category, String summary,
-                                      CostResponse cost, int built, String lockedReason) {}
+                                      CostResponse cost, int built, String lockedReason, String statLabel) {}
 
     /** One grid cell. canBuild is true for any empty slot. */
     public record SlotResponse(String id, int col, int row, int rowSpan, String category,

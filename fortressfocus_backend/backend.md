@@ -180,6 +180,7 @@ Accounts created before this change have no castle; `GET /api/castle` creates th
 | Method | Path | Result |
 |---|---|---|
 | GET | `/api/castle` | `{ castleLvl, visualTier, defenderPower, healthPoints, maxHealthPoints, slots[], options[], stored[], production, materials }` |
+| POST | `/api/castle/upgrade` | Body `{ "slotId": "slot-6" }`. Raises that building one level and charges the upgrade cost. 409 at max level or when unaffordable. |
 | POST | `/api/castle/unequip` | Body `{ "slotId": "slot-6" }`. Moves a defense or resource building into storage. |
 | POST | `/api/castle/equip` | Body `{ "storedId": 12, "slotId": "slot-1" }`. `slotId` is optional: without it the building takes the first empty slot of its category; with an occupied slot the two swap (the occupant goes to storage). |
 | POST | `/api/castle/rearrange` | Body `{ "fromSlotId": "slot-6", "toSlotId": "slot-9" }`. Swaps two buildings of the same category, or moves one into an empty slot of that category. Free. Returns the same body as GET. |
@@ -191,11 +192,39 @@ Accounts created before this change have no castle; `GET /api/castle` creates th
 
 Errors use `{ message, fieldErrors }`: **400** unknown slot/building or wrong category for the slot; **409** slot taken, limit reached, second-housing rule, not enough materials, or two purchases colliding; **401** not signed in.
 
+## Levels and upgrades
+| Category | Max level | What a level changes |
+|---|---|---|
+| Resource (Quarry, Lumber Hut) | **3** | Output and storage +50% of the base per level. |
+| Defense (5 towers) | **20** (`Building.MAX_BUILDING_LEVEL`) | HP, damage per second, upgrade cost. No fire rate. |
+| Core (Keep, Housing), Special (Study Hall, Brewery) | **1** | Never upgrade (409 "stays at level 1"). |
+
+**Resource:** output 10 / 15 / 20 per minute, storage 250 / 375 / 500 per building at level 1 / 2 / 3. Upgrade price per current level: **100 coins + 10 knowledge** (level 1 to 2) and **200 coins + 20 knowledge** (level 2 to 3). These prices are my assumption (you had not given resource upgrade costs); change `BuildingDefinition.getUpgradeCostFrom`.
+
+**Defense:**
+- Base damage (dps at level 1, stored in `building_definition.base_damage`, label in `stat_label` as "10 dps"): Archer **10**, Crossbow **15**, Wizard **20**, Tesla **25**, Ballista **30**. These numbers are placeholders: edit them in `CatalogSeeder`.
+- Damage at level L = base + (L - 1) x (base / 5). Use multiples of 5 for the base so it stays a whole number. The label shown for a building is that level's damage: "12 dps" at level 2.
+- HP: each level adds `10 x level + 90` (110 at level 2, 120 at level 3, ...). Base HP is 100, so HP is always divisible by 10.
+- Upgrade cost from level L: each material of the build cost x (2 + L) / 2, rounded to a multiple of 5 (x1.5, x2, x2.5 ...). Example, Archer Tower level 1 to 2: 150 coins, 15 knowledge, 150 stones, 75 woods. All values are divisible by 5. Defense max level and cost formula are my assumptions.
+
+`stat_label` is null for every building except defense. Nothing attacks yet: that belongs to the Defense page.
+
+In the response, a placed building now has `level, maxLevel, hp, maxHp, statLabel, perMinute, storage, canUnequip, upgradeCost, next`. `upgradeCost` and `next` (`{ level, maxHp, statLabel, perMinute, storage }`, the next level's stats for the preview) are null at max level. `options[].statLabel` is the level 1 label.
+
+Production and storage use each building's level: a level 3 Quarry adds 20 stone per minute and 500 storage. Upgrading pays out the production earned so far at the old rate first.
+
+## Removed: castle_unlocked_building
+The unlock feature was never used, so the `castle_unlocked_building` join table mapping, `CastleBase.isUnlocked/unlock` and the "locked" check in `placeBuilding` are gone. Hibernate never drops tables, so remove the old table once by hand:
+```sql
+DROP TABLE IF EXISTS castle_unlocked_building;
+```
+`building_definition.unlocked_by_default` is also unused now, but it was left alone on purpose: it is a NOT NULL column, so deleting the Java field would make the next new definition fail to insert on an existing database. Remove the field and the column together (`ALTER TABLE building_definition DROP COLUMN unlocked_by_default;`) when you want to.
+
 ## Resource production and storage
-- A **Quarry** gives **10 stone per minute**, a **Lumber Hut 10 wood per minute**. Nothing to claim: it is added to `materials` automatically.
+- A **Quarry** gives **10 stone per minute** at level 1, a **Lumber Hut 10 wood per minute** (15 at level 2, 20 at level 3). Nothing to claim: it is added to `materials` automatically.
 - Each building has its own clock (`building.last_produced_at`). Only **whole minutes** are paid; leftover seconds carry over. The payout is computed at the start of every castle request (`CastleService.settleProduction`) inside the same transaction, so it is saved in the database together with everything else. It also works while the player is away: when they come back, all the minutes earned (up to the cap) are paid at once.
 - The frontend calls `GET /api/castle` when `production.secondsToNext` runs out, which is what makes resources arrive every minute.
-- **Storage cap:** 250 stone per equipped Quarry, 250 wood per equipped Lumber Hut. Production stops at the cap. Balances already above the cap (the 200 starter stone/wood with no building, or leftovers from spending) are never reduced, and spending is never limited by the cap.
+- **Storage cap:** 250 stone per equipped level 1 Quarry (375 at level 2, 500 at level 3), the same for wood and Lumber Huts. Production stops at the cap. Balances already above the cap (the 200 starter stone/wood with no building, or leftovers from spending) are never reduced, and spending is never limited by the cap.
 - Because production is settled before every change, a building you add later does not earn minutes retroactively, and an unequipped building stops producing immediately.
 - `production` in the response: `{ stonePerMinute, woodPerMinute, stoneCap, woodCap, secondsToNext (-1 = nothing produces), gainedStone, gainedWood }`. `gained*` is what THIS request paid out; the frontend shows it as the "+10" indicator.
 
@@ -234,7 +263,8 @@ Rules in `BuildRules`: the 2nd Quarry / Lumber Hut needs the 2nd Housing built f
 | `Config/CatalogSeeder` | Idempotent upsert of the `keep` and `housing` definitions at startup. Other buildings come later. |
 | `Repository/CastleRepository`, `BuildingDefinitionRepository` | Castle by user id; definition by code. |
 | `Entity/StoredBuilding` | Unequipped building (own table). |
-| `Service/BuildRules` | Limits, the second-housing rule, the 2nd quarry/lumber price, production rate (10/min) and storage cap (250). |
+| `Service/BuildRules` | Limits, the second-housing rule and the 2nd quarry/lumber price. Output, storage, damage and max level are per level in `Building` / `BuildingDefinition`. |
+| `Dto/UpgradeRequest` | Body of `POST /upgrade`. |
 | `Service/CastleService` | `createStarterCastle`, `getCastle`, `build`. Uses `TransactionTemplate` so a purchase (check slot, check balance, spend, place) is one transaction. |
 | `Controller/CastleController` | The two endpoints. |
 | `Dto/BuildRequest`, `RearrangeRequest`, `UnequipRequest`, `EquipRequest` | Request bodies. |
@@ -252,6 +282,7 @@ Rules in `BuildRules`: the 2nd Quarry / Lumber Hut needs the 2nd Housing built f
 If you have old rows from earlier runs, empty the schema (or delete the accounts) once, then restart. `ddl-auto=update` creates the new tables.
 
 ## Entity changes for production and storage
-- `Entity/Building`: `last_produced_at` column (new, nullable; null rows start counting now), `collectProductionMinutes`, constructor from a stored building, `swapContentWithStored`.
+- `Entity/BuildingDefinition`: `getDamageAtLevel`, `getStatAtLevel`, new `getUpgradeCostFrom`.
+- `Entity/Building`: `getMaxLevel`, `productionAt`, `storageAt`, `hpGainAt`, `getDamage`, `getStatLabel`; `last_produced_at` column (new, nullable; null rows start counting now), `collectProductionMinutes`, constructor from a stored building, `swapContentWithStored`.
 - `Entity/CastleBase`: `storedBuildings`, `unequipBuildingAt`, `equipStored`, `canUnequip`.
 - `Entity/StoredBuilding`: new.

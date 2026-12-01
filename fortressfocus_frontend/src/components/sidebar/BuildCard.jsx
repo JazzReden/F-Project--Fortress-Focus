@@ -7,7 +7,11 @@ export default function BuildCard({ building, onSelect }) {
     <button type="button" className="build-card" onClick={onSelect}>
       <BuildingIcon code={building.code} size={36} />
       <span className="build-card__name">{building.name}</span>
-      <span className="build-card__summary">{building.summary}</span>
+      <span className="build-card__summary">
+        {building.statLabel ? `${building.statLabel} · ` : ''}
+        {building.level > 1 ? `Lv ${building.level} · ` : ''}
+        {building.summary}
+      </span>
     </button>
   );
 }

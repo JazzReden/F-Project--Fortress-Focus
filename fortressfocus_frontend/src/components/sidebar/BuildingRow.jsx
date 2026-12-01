@@ -9,7 +9,7 @@ export default function BuildingRow({ building, onSelect }) {
       <div className="building-row__info">
         <span className="building-row__name">{building.name}</span>
         <span className="building-row__stat">
-          Level {building.level} &middot; HP {building.hp}/{building.maxHp}
+          Level {building.level} &middot; HP {building.hp}/{building.maxHp}{building.statLabel ? ` · ${building.statLabel}` : ''}
         </span>
       </div>
     </button>

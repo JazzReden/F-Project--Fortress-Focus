@@ -21,7 +21,7 @@ export default function StoredBuildingPanel({ stored }) {
       <h2 className="build-panel__title">{stored.name}</h2>
       <p className="build-panel__summary">{stored.summary}</p>
       <p className="build-panel__have">
-        Level {stored.level} &middot; HP {stored.hp}/{stored.maxHp}
+        Level {stored.level} &middot; HP {stored.hp}/{stored.maxHp}{stored.statLabel ? ` · ${stored.statLabel}` : ''}
       </p>
       {stored.produces && <p className="build-panel__have">Produces nothing while it is unequipped.</p>}
 

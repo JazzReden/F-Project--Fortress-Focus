@@ -2,21 +2,35 @@ import React from 'react';
 import BuildingIcon from '../castle/BuildingIcon';
 import { useGame } from '../../context/GameContext';
 import BackButton from './BackButton';
+import CostRows, { canAfford } from './CostRows';
 import Icon from '../layout/Icon';
 import { useAuth } from '../../context/AuthContext';
 
+/** One stat line. With `next`, it shows the change an upgrade would make: "10 dps -> 12 dps". */
+function Fact({ label, value, next }) {
+  return (
+    <div className="build-panel__cost">
+      <span className="build-panel__label">{label}</span>
+      <span>
+        {value}
+        {next !== undefined && next !== value && <span className="build-panel__next"> &rarr; {next}</span>}
+      </span>
+    </div>
+  );
+}
+
 /**
- * Sidebar panel for a placed building. The Study Hall shows your knowledge and a Study button,
- * the Brewery a Start brewing button; both open their (coming soon) header pages.
- * Defense and resource buildings can be unequipped (moved to the build menu's Unequipped list).
- * Quarries and Lumber Huts also show their output and storage.
+ * Sidebar panel for a placed building: level, HP, damage (defense) or output and storage (resource),
+ * an Upgrade section with the next level's stats and cost, and the Unequip button.
+ * The Study Hall shows your knowledge and a Study button, the Brewery a Start brewing button;
+ * both open their (coming soon) header pages. Core and special buildings stay at level 1.
  */
 export default function BuildingPanel({ building }) {
-  const { state, dispatch, unequip } = useGame();
+  const { state, dispatch, unequip, upgrade } = useGame();
   const { user } = useAuth();
-  const production = state.castle.production;
-  const isStone = building.produces === 'stone';
   const slot = state.castle.slots.find((s) => s.building && s.building.buildingId === building.buildingId);
+  const next = building.next;
+  const affordable = building.upgradeCost ? canAfford(building.upgradeCost, user) : false;
 
   return (
     <div className="build-panel">
@@ -25,36 +39,32 @@ export default function BuildingPanel({ building }) {
       <p className="eyebrow">{building.category}</p>
       <h2 className="build-panel__title">{building.name}</h2>
       <p className="build-panel__summary">{building.summary}</p>
-      <p className="build-panel__have">
-        Level {building.level} &middot; HP {building.hp}/{building.maxHp}
-      </p>
 
-      {building.produces && (
-        <div className="build-panel__facts">
-          <div className="build-panel__cost">
-            <span className="build-panel__label">
-              <Icon name={isStone ? 'stone' : 'wood'} size={16} />
-              Produces
-            </span>
-            <span>
-              {building.perMinute} {building.produces} / minute
-            </span>
-          </div>
-          <div className="build-panel__cost">
-            <span className="build-panel__label">Storage ({building.produces})</span>
-            <span>
-              {isStone ? user.stone : user.wood} / {isStone ? production.stoneCap : production.woodCap}
-            </span>
-          </div>
-          <p className="build-panel__have">Collected automatically. Storage is 250 per {building.name}.</p>
-        </div>
-      )}
+      <div className="build-panel__facts">
+        {building.maxLevel > 1 && <Fact label="Level" value={`${building.level} / ${building.maxLevel}`} next={next ? `${next.level} / ${building.maxLevel}` : undefined} />}
+        <Fact label="HP" value={`${building.hp} / ${building.maxHp}`} next={next ? `${next.maxHp}` : undefined} />
+        {building.statLabel && <Fact label="Damage" value={building.statLabel} next={next?.statLabel} />}
+        {building.produces && <Fact label={`Produces ${building.produces}`} value={`${building.perMinute} / min`} next={next ? `${next.perMinute} / min` : undefined} />}
+        {building.produces && <Fact label="Storage" value={building.storage} next={next ? next.storage : undefined} />}
+      </div>
+      {building.produces && <p className="build-panel__have">Collected automatically. Each level adds 50% output and storage.</p>}
 
       {state.castleError && (
         <p className="build-panel__error" role="alert">
           {state.castleError}
         </p>
       )}
+
+      {building.upgradeCost && slot && (
+        <div className="build-panel__upgrade">
+          <p className="eyebrow">Upgrade to level {next.level}</p>
+          <CostRows cost={building.upgradeCost} />
+          <button type="button" className="btn btn--block btn--primary" disabled={!affordable || state.building} onClick={() => upgrade(slot.id)}>
+            {state.building ? 'Upgrading...' : affordable ? 'Upgrade' : 'Not enough materials'}
+          </button>
+        </div>
+      )}
+      {!building.upgradeCost && building.maxLevel > 1 && <p className="build-panel__have">Max level reached.</p>}
 
       {building.code === 'study-hall' && (
         <>

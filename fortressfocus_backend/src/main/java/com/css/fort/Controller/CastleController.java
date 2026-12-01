@@ -5,6 +5,7 @@ import com.css.fort.Dto.CastleResponse;
 import com.css.fort.Dto.EquipRequest;
 import com.css.fort.Dto.RearrangeRequest;
 import com.css.fort.Dto.UnequipRequest;
+import com.css.fort.Dto.UpgradeRequest;
 import jakarta.validation.Valid;
 import com.css.fort.Service.CastleService;
 import org.springframework.security.core.Authentication;
@@ -53,5 +54,11 @@ public class CastleController {
     @PostMapping("/equip")
     public CastleResponse equip(Authentication authentication, @Valid @RequestBody EquipRequest request) {
         return castleService.equip((Long) authentication.getPrincipal(), request.storedId(), request.slotId());
+    }
+
+    /** Upgrades the building in a slot by one level (pays the upgrade cost). */
+    @PostMapping("/upgrade")
+    public CastleResponse upgrade(Authentication authentication, @Valid @RequestBody UpgradeRequest request) {
+        return castleService.upgrade((Long) authentication.getPrincipal(), request.slotId());
     }
 }

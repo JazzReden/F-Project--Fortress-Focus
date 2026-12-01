@@ -16,12 +16,6 @@ public final class BuildRules {
     /** Cost of the SECOND quarry or lumber hut: 10 knowledge, 100 coins. */
     public static final BuildCost SECOND_RESOURCE_COST = new BuildCost(100, 10, 0, 0);
 
-    /** Resource buildings pay out this much every minute. */
-    public static final int PRODUCTION_PER_MINUTE = 10;
-
-    /** Each Quarry stores up to this much stone, each Lumber Hut this much wood. */
-    public static final int CAPACITY_PER_BUILDING = 250;
-
     private BuildRules() {}
 
     /** What a building produces: "stone" for a Quarry, "wood" for a Lumber Hut, otherwise null. */
@@ -33,7 +27,8 @@ public final class BuildRules {
         };
     }
 
-    /** Most copies of a building one castle may own, equipped or stored (slot count limits the rest). */
+    /** Most copies of a building one castle may own, equipped or stored (slot count limits the rest).
+     * Output, storage, damage and level limits are per building level: see Building and BuildingDefinition. */
     public static int maxCount(String code) {
         return switch (code) {
             case CastleBase.HOUSING_CODE, QUARRY, LUMBER_HUT -> 2;

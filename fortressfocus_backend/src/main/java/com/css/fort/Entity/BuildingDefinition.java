@@ -9,7 +9,6 @@ import jakarta.persistence.*;
  * One row per entry in the frontend's BUILDINGS and CORE_BUILDINGS lists.
  * A player's actual placed building is the Building entity.
  *
- * Whether a building is locked is per player, so it is NOT stored here (see CastleBase.isUnlocked).
  * JSON shape: { id, name, category, summary, imageUrl, cost{...}, unlockedByDefault, baseHp, baseDamage, stat }.
  */
 @Entity
@@ -60,7 +59,7 @@ public class BuildingDefinition {
     @Column(nullable = false)
     private int baseDamage;
 
-    // Display text for buildings without damage: "Produces stone", "Focus boost", ...
+    // Defense buildings only: the level 1 label, "10 dps". Null for every other building.
     @Column(length = 100)
     private String statLabel;
 
@@ -125,24 +124,47 @@ public class BuildingDefinition {
     public void setStatLabel(String statLabel) { this.statLabel = statLabel; }
 
     /**
-     * The text the frontend shows under the building name ("16 dps", "Produces stone", ...).
-     * Serialized as "stat". Defense buildings derive it from baseDamage, so it cannot go stale.
+     * The text the frontend shows under the building name. Serialized as "stat". Defense buildings
+     * derive it from baseDamage ("10 dps"); every other building has none (empty string).
      */
     public String getStat() {
-        if (baseDamage > 0) {
-            return baseDamage + " dps";
-        }
-        return statLabel == null ? "" : statLabel;
+        return baseDamage > 0 ? getStatAtLevel(1) : "";
+    }
+
+    /**
+     * Damage per second at a level: baseDamage plus one fifth of it for every level above 1 (whole
+     * numbers when baseDamage is a multiple of 5). 0 for buildings that do not attack.
+     */
+    public int getDamageAtLevel(int level) {
+        if (baseDamage <= 0) return 0;
+        return baseDamage + (Math.max(1, level) - 1) * (baseDamage / 5);
+    }
+
+    /** "20 dps" for defense buildings at that level, null for all others (stat_label stays null). */
+    public String getStatAtLevel(int level) {
+        return baseDamage > 0 ? getDamageAtLevel(level) + " dps" : null;
     }
 
     /**
      * Price to upgrade a building of this type from currentLevel to the next level.
-     * Level 1 -> 2 costs exactly the listed cost, level 2 -> 3 costs double, and so on.
-     * This formula is an assumption: change it here if upgrades should scale differently.
+     * Defense: the build cost grows by half the base cost per level (x1.5 at level 1, x2 at level 2,
+     * x2.5 ...), always rounded to a multiple of 5. Resource: 100 coins and 10 knowledge per current
+     * level. Core and special buildings never upgrade. These formulas are assumptions: change them here.
      */
     public BuildCost getUpgradeCostFrom(int currentLevel) {
         if (currentLevel < 1) throw new IllegalArgumentException("Level must be at least 1");
-        return cost.times(currentLevel);
+        return switch (category) {
+            case DEFENSE -> new BuildCost(
+                    scaled(cost.getCoins(), currentLevel), scaled(cost.getKnowledge(), currentLevel),
+                    scaled(cost.getStones(), currentLevel), scaled(cost.getWoods(), currentLevel));
+            case RESOURCE -> new BuildCost(100 * currentLevel, 10 * currentLevel, 0, 0);
+            default -> BuildCost.free();
+        };
+    }
+
+    // base x (2 + level) / 2, rounded to the nearest multiple of 5
+    private static int scaled(int base, int level) {
+        return (int) (Math.round(base * (2 + level) / 2.0 / 5.0) * 5);
     }
 
     // Catalog entries are identified by their unique code

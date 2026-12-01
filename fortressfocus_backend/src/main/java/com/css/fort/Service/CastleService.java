@@ -139,6 +139,31 @@ public class CastleService {
     }
 
     /**
+     * Upgrades the building in a slot by one level and charges the upgrade cost. Resource buildings
+     * stop at level 3 and defense at level 20; the Keep, Housing and special buildings stay at level 1.
+     * Production earned so far is paid out first, at the old rate. 409 when maxed out or unaffordable.
+     */
+    public CastleResponse upgrade(Long userId, String slotId) {
+        ensureCastle(userId);
+        CastleSlot slot = parseSlot(slotId);
+        return change(userId, castle -> {
+            Building building = castle.getBuildingAt(slot)
+                    .orElseThrow(() -> new ApiException(HttpStatus.CONFLICT, "There is no building in " + slot.getId()));
+            if (building.isMaxLevel()) {
+                throw new ApiException(HttpStatus.CONFLICT, building.getDefinition().getName()
+                        + (building.getMaxLevel() == 1 ? " stays at level 1." : " is already at max level."));
+            }
+            BuildCost cost = building.getUpgradeCost();
+            Materials materials = castle.getUser().getMaterials();
+            if (!materials.canAffordBuilding(cost)) {
+                throw new ApiException(HttpStatus.CONFLICT, "You do not have enough materials to upgrade " + building.getDefinition().getName() + ".");
+            }
+            materials.spendBuildCost(cost);
+            building.lvlUp();
+        });
+    }
+
+    /**
      * Takes the building in a slot off the grid into storage. Only defense and resource buildings
      * can be unequipped (not core, not special). It keeps its level and stops producing.
      */
@@ -189,25 +214,25 @@ public class CastleService {
     /**
      * Pays the player for every whole minute each equipped Quarry (stone) and Lumber Hut (wood) has
      * run since it was last paid, even while the player was away. Stone and wood stop at the storage
-     * cap (250 per matching building); balances already above the cap are never reduced.
+     * cap (the storage of the matching buildings, by level); balances already above the cap are never reduced.
      * Returns what was actually added: { stone, wood }.
      */
     private int[] settleProduction(CastleBase castle) {
         Instant now = Instant.now();
         long stone = 0;
         long wood = 0;
-        int quarries = 0;
-        int huts = 0;
+        int stoneCap = 0;
+        int woodCap = 0;
         for (Building building : castle.getBuildings()) {
             String produces = BuildRules.produces(building.getDefinition().getCode());
             if (produces == null) continue;
-            long earned = building.collectProductionMinutes(now) * BuildRules.PRODUCTION_PER_MINUTE;
-            if ("stone".equals(produces)) { stone += earned; quarries++; }
-            else { wood += earned; huts++; }
+            long earned = building.collectProductionMinutes(now) * building.getProductionPerMinute();
+            if ("stone".equals(produces)) { stone += earned; stoneCap += building.getStorageCapacity(); }
+            else { wood += earned; woodCap += building.getStorageCapacity(); }
         }
         Materials materials = castle.getUser().getMaterials();
-        int addStone = (int) Math.min(stone, Math.max(0, quarries * BuildRules.CAPACITY_PER_BUILDING - materials.getStone()));
-        int addWood = (int) Math.min(wood, Math.max(0, huts * BuildRules.CAPACITY_PER_BUILDING - materials.getWood()));
+        int addStone = (int) Math.min(stone, Math.max(0, stoneCap - materials.getStone()));
+        int addWood = (int) Math.min(wood, Math.max(0, woodCap - materials.getWood()));
         if (addStone > 0) materials.addStone(addStone);
         if (addWood > 0) materials.addWood(addWood);
         return new int[] {addStone, addWood};
@@ -220,23 +245,28 @@ public class CastleService {
     /** Rates, caps and the countdown to the next payout for the frontend's indicator. */
     private ProductionResponse production(CastleBase castle, int[] gained) {
         Instant now = Instant.now();
-        int quarries = 0;
-        int huts = 0;
+        int stoneRate = 0;
+        int woodRate = 0;
+        int stoneCap = 0;
+        int woodCap = 0;
         long next = -1;
         for (Building building : castle.getBuildings()) {
             String produces = BuildRules.produces(building.getDefinition().getCode());
             if (produces == null) continue;
-            if ("stone".equals(produces)) quarries++; else huts++;
+            if ("stone".equals(produces)) {
+                stoneRate += building.getProductionPerMinute();
+                stoneCap += building.getStorageCapacity();
+            } else {
+                woodRate += building.getProductionPerMinute();
+                woodCap += building.getStorageCapacity();
+            }
             if (building.getLastProducedAt() != null) {
                 long left = 60 - Duration.between(building.getLastProducedAt(), now).toSeconds();
                 left = Math.max(1, Math.min(60, left));
                 next = next < 0 ? left : Math.min(next, left);
             }
         }
-        return new ProductionResponse(
-                quarries * BuildRules.PRODUCTION_PER_MINUTE, huts * BuildRules.PRODUCTION_PER_MINUTE,
-                quarries * BuildRules.CAPACITY_PER_BUILDING, huts * BuildRules.CAPACITY_PER_BUILDING,
-                (int) next, gained[0], gained[1]);
+        return new ProductionResponse(stoneRate, woodRate, stoneCap, woodCap, (int) next, gained[0], gained[1]);
     }
 
     /** Everything the player can build, with the price of the next copy and why it may be blocked. */
@@ -250,7 +280,7 @@ public class CastleService {
                     return new CastleResponse.BuildOptionResponse(
                             d.getCode(), d.getName(), d.getCategory().getId(), d.getSummary(),
                             CastleResponse.CostResponse.from(BuildRules.nextCost(d, owned)), owned,
-                            BuildRules.blockedReason(d.getCode(), owned, housing));
+                            BuildRules.blockedReason(d.getCode(), owned, housing), d.getStatAtLevel(1));
                 })
                 .toList();
     }

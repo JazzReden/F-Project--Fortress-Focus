@@ -333,3 +333,16 @@ Code: `data/icons.js` (paths and name lists), `components/layout/Icon.jsx` (UI a
 | `components/sidebar/BuildMenu.jsx` | New **Unequipped** section at the bottom. |
 
 Mock mode (`VITE_MOCK_AUTH=true`) runs the same production, caps, limits and storage in memory, with the real clock (a payout takes a real minute).
+
+## 15. Building upgrades
+
+| File | Responsibility |
+|---|---|
+| `api/castleApi.js` | `upgradeBuilding(slotId)`; the mock mirrors the backend level rules (resource max 3, defense max 20, dps, HP, costs). |
+| `context/GameContext.jsx` | `upgrade(slotId)` and the `UPGRADE_DONE` action (the building stays selected so the panel shows the new level). |
+| `components/sidebar/BuildingPanel.jsx` | Level, HP, Damage (dps, defense), Produces and Storage (resource). Each stat shows what the upgrade changes ("10 dps -> 12 dps"). **Upgrade** section with the next level's cost and an Upgrade button; "Max level reached." at the top level. Core and special buildings show no upgrade section. |
+| `components/sidebar/CostRows.jsx` | Shared cost rows (icon, amount, "you have N", red when short) and `canAfford`. |
+| `components/castle/BuildingTile.jsx` | "Lv N" under the name for buildings that can level up. |
+| `BuildCard`, `BuildingRow`, `StoredBuildingPanel`, `BuildSlotPanel` | Show the dps label (and level) where it fits. |
+
+Everything shown (stats, next level, cost) comes from the backend response (`level, maxLevel, statLabel, upgradeCost, next`), so changing a number in the backend needs no frontend change.

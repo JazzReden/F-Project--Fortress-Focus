@@ -26,7 +26,10 @@ function OptionCard({ option, slotId }) {
     <div className="build-panel__option">
       <div className="build-panel__head">
         <BuildingIcon code={option.code} size={48} />
-        <h3 className="build-panel__name">{option.name}</h3>
+        <div>
+          <h3 className="build-panel__name">{option.name}</h3>
+          {option.statLabel && <p className="build-panel__have">{option.statLabel} at level 1</p>}
+        </div>
       </div>
       <p className="build-panel__summary">{option.summary}</p>
 
