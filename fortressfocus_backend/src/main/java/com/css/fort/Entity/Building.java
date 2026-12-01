@@ -3,6 +3,9 @@ package com.css.fort.Entity;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 
+import java.time.Duration;
+import java.time.Instant;
+
 /**
  * One building placed in a castle slot, with its own level and HP.
  * What kind of building it is (name, category, cost, ...) comes from its BuildingDefinition.
@@ -49,6 +52,11 @@ public class Building {
     @Column(nullable = false)
     private int maxBuildingHp;
 
+    // When production was last paid out. Only whole minutes are paid; the remainder carries over.
+    // Null on rows created before production existed (treated as "now" the first time).
+    @Column(name = "last_produced_at")
+    private Instant lastProducedAt;
+
     protected Building() {}
 
     /**
@@ -68,7 +76,38 @@ public class Building {
         this.buildingLvl = 1;
         this.maxBuildingHp = definition.getBaseHp();
         this.buildingHp = definition.getBaseHp();
+        this.lastProducedAt = Instant.now(); // production starts when the building is built
     }
+
+    /** Places a stored (unequipped) building back on the grid, keeping its level and HP. Production restarts now. */
+    Building(StoredBuilding stored, CastleSlot slot) {
+        this(stored.getDefinition(), slot);
+        this.buildingLvl = stored.getBuildingLvl();
+        this.buildingHp = stored.getBuildingHp();
+        this.maxBuildingHp = stored.getMaxBuildingHp();
+    }
+
+    // ----- Production -----
+
+    /**
+     * Returns how many whole minutes have passed since production was last paid out and moves the
+     * clock forward by exactly those minutes (the leftover seconds count towards the next minute).
+     * The caller pays the player: minutes x the building's per-minute output.
+     */
+    public long collectProductionMinutes(Instant now) {
+        if (lastProducedAt == null) {
+            lastProducedAt = now;
+            return 0;
+        }
+        long minutes = Duration.between(lastProducedAt, now).toMinutes();
+        if (minutes <= 0) {
+            return 0; // also covers a clock that moved backwards
+        }
+        lastProducedAt = lastProducedAt.plus(Duration.ofMinutes(minutes));
+        return minutes;
+    }
+
+    public Instant getLastProducedAt() { return lastProducedAt; }
 
     // ----- Getters -----
 
@@ -147,6 +186,7 @@ public class Building {
         int tmpLvl = this.buildingLvl;
         int tmpHp = this.buildingHp;
         int tmpMaxHp = this.maxBuildingHp;
+        Instant tmpProducedAt = this.lastProducedAt;
 
         this.definition = other.definition;
         this.buildingLvl = other.buildingLvl;
@@ -157,5 +197,27 @@ public class Building {
         other.buildingLvl = tmpLvl;
         other.buildingHp = tmpHp;
         other.maxBuildingHp = tmpMaxHp;
+        this.lastProducedAt = other.lastProducedAt; // the production clock travels with the building
+        other.lastProducedAt = tmpProducedAt;
+    }
+
+    /**
+     * Exchanges this placed building with a stored one: the stored content takes the slot (and
+     * starts producing now) and this building's content goes to storage. Both rows are updated in
+     * place, so nothing is inserted or deleted.
+     */
+    void swapContentWithStored(StoredBuilding stored) {
+        BuildingDefinition tmpDefinition = this.definition;
+        int tmpLvl = this.buildingLvl;
+        int tmpHp = this.buildingHp;
+        int tmpMaxHp = this.maxBuildingHp;
+
+        this.definition = stored.getDefinition();
+        this.buildingLvl = stored.getBuildingLvl();
+        this.buildingHp = stored.getBuildingHp();
+        this.maxBuildingHp = stored.getMaxBuildingHp();
+        this.lastProducedAt = Instant.now();
+
+        stored.setContent(tmpDefinition, tmpLvl, tmpHp, tmpMaxHp);
     }
 }

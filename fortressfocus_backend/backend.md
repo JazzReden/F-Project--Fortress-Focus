@@ -179,7 +179,9 @@ Accounts created before this change have no castle; `GET /api/castle` creates th
 ## Endpoints (all need the session cookie; the user id comes from the session)
 | Method | Path | Result |
 |---|---|---|
-| GET | `/api/castle` | `{ castleLvl, visualTier, defenderPower, healthPoints, maxHealthPoints, slots[], options[], materials }` |
+| GET | `/api/castle` | `{ castleLvl, visualTier, defenderPower, healthPoints, maxHealthPoints, slots[], options[], stored[], production, materials }` |
+| POST | `/api/castle/unequip` | Body `{ "slotId": "slot-6" }`. Moves a defense or resource building into storage. |
+| POST | `/api/castle/equip` | Body `{ "storedId": 12, "slotId": "slot-1" }`. `slotId` is optional: without it the building takes the first empty slot of its category; with an occupied slot the two swap (the occupant goes to storage). |
 | POST | `/api/castle/rearrange` | Body `{ "fromSlotId": "slot-6", "toSlotId": "slot-9" }`. Swaps two buildings of the same category, or moves one into an empty slot of that category. Free. Returns the same body as GET. |
 | POST | `/api/castle/build` | Body `{ "slotId": "slot-6", "code": "quarry" }`. Builds it and returns the same body as GET. |
 
@@ -188,6 +190,21 @@ Accounts created before this change have no castle; `GET /api/castle` creates th
 `options[]` is everything the player can build: `{ code, name, category, summary, cost, built, lockedReason }`. `cost` is the price of the NEXT copy; `lockedReason` is null when buildable ("Already built." or "Build your second Housing first.").
 
 Errors use `{ message, fieldErrors }`: **400** unknown slot/building or wrong category for the slot; **409** slot taken, limit reached, second-housing rule, not enough materials, or two purchases colliding; **401** not signed in.
+
+## Resource production and storage
+- A **Quarry** gives **10 stone per minute**, a **Lumber Hut 10 wood per minute**. Nothing to claim: it is added to `materials` automatically.
+- Each building has its own clock (`building.last_produced_at`). Only **whole minutes** are paid; leftover seconds carry over. The payout is computed at the start of every castle request (`CastleService.settleProduction`) inside the same transaction, so it is saved in the database together with everything else. It also works while the player is away: when they come back, all the minutes earned (up to the cap) are paid at once.
+- The frontend calls `GET /api/castle` when `production.secondsToNext` runs out, which is what makes resources arrive every minute.
+- **Storage cap:** 250 stone per equipped Quarry, 250 wood per equipped Lumber Hut. Production stops at the cap. Balances already above the cap (the 200 starter stone/wood with no building, or leftovers from spending) are never reduced, and spending is never limited by the cap.
+- Because production is settled before every change, a building you add later does not earn minutes retroactively, and an unequipped building stops producing immediately.
+- `production` in the response: `{ stonePerMinute, woodPerMinute, stoneCap, woodCap, secondsToNext (-1 = nothing produces), gainedStone, gainedWood }`. `gained*` is what THIS request paid out; the frontend shows it as the "+10" indicator.
+
+## Unequip, storage and limits
+- Only **defense and resource** buildings can be unequipped (not core, not special). The building moves to the new `stored_building` table with its level and HP (a new table, so `ddl-auto=update` creates it and no manual SQL is needed). It produces nothing while stored, and does not count towards storage caps.
+- Stored buildings still **count as owned** for limits, so you cannot build a second copy of something you have in storage.
+- **Defense: one of each type** (Wizard, Archer, Ballista, Crossbow, Tesla). Resource stays 2 Quarries and 2 Lumber Huts. Existing duplicates from earlier tests are kept but no more can be built.
+- Equip: with no `slotId` it uses the first empty slot of the category; when the category is full, pass the slot to swap with (409 "No empty defense slot. Choose a building to swap with." otherwise).
+- `slots[].building.canUnequip` tells the UI whether to show the Unequip button; `stored[]` is `{ storedId, code, name, category, summary, level, hp, maxHp, produces, perMinute }`.
 
 ## Rearrange rules
 `CastleService.rearrange` uses `CastleBase.swapBuildings` / `moveBuilding`. 400: unknown slot, same slot, or different categories. 409: Keep/Housing (core) cannot move, or the source slot is empty. Swapping exchanges the contents (building type, level, HP) so the unique (castle, slot) key is never broken.
@@ -201,25 +218,26 @@ Costs are coins / knowledge / stones / woods. Edit `CatalogSeeder` and restart t
 | Housing | core | 1st free (signup); 2nd 50 coins, 20 stones, 40 woods | 2 |
 | Quarry | resource | 1st: 50 coins, 5 knowledge. 2nd: 100 coins, 10 knowledge | 2 |
 | Lumber Hut | resource | same as Quarry | 2 |
-| Wizard Tower | defense | 120 coins, 20 knowledge, 120 stones, 40 woods | slots |
-| Archer Tower | defense | 100 coins, 10 knowledge, 100 stones, 50 woods | slots |
-| Ballista | defense | 200 coins, 40 knowledge, 100 stones, 200 woods | slots |
-| Crossbow Tower | defense | 160 coins, 40 knowledge, 80 stones, 160 woods | slots |
-| Tesla Tower | defense | 200 coins, 50 knowledge | slots |
+| Wizard Tower | defense | 120 coins, 20 knowledge, 120 stones, 40 woods | 1 |
+| Archer Tower | defense | 100 coins, 10 knowledge, 100 stones, 50 woods | 1 |
+| Ballista | defense | 200 coins, 40 knowledge, 100 stones, 200 woods | 1 |
+| Crossbow Tower | defense | 160 coins, 40 knowledge, 80 stones, 160 woods | 1 |
+| Tesla Tower | defense | 200 coins, 50 knowledge | 1 |
 | Study Hall | special | free | 1 |
 | Brewery | special | free | 1 |
 
-Rules in `BuildRules`: the 2nd Quarry / Lumber Hut needs the 2nd Housing built first; "slots" means only the number of defense slots (3) limits it. A building must match the slot category (defense 3, resource 4, special 2, core 2 housing).
+Rules in `BuildRules`: the 2nd Quarry / Lumber Hut needs the 2nd Housing built first; defense towers: one of each type (stored ones count), 3 defense slots. A building must match the slot category (defense 3, resource 4, special 2, core 2 housing).
 
 ## New classes
 | Class | Role |
 |---|---|
 | `Config/CatalogSeeder` | Idempotent upsert of the `keep` and `housing` definitions at startup. Other buildings come later. |
 | `Repository/CastleRepository`, `BuildingDefinitionRepository` | Castle by user id; definition by code. |
-| `Service/BuildRules` | Limits, the second-housing rule and the 2nd quarry/lumber price. |
+| `Entity/StoredBuilding` | Unequipped building (own table). |
+| `Service/BuildRules` | Limits, the second-housing rule, the 2nd quarry/lumber price, production rate (10/min) and storage cap (250). |
 | `Service/CastleService` | `createStarterCastle`, `getCastle`, `build`. Uses `TransactionTemplate` so a purchase (check slot, check balance, spend, place) is one transaction. |
 | `Controller/CastleController` | The two endpoints. |
-| `Dto/BuildRequest`, `Dto/RearrangeRequest` | Bodies of `POST /build` and `POST /rearrange`. |
+| `Dto/BuildRequest`, `RearrangeRequest`, `UnequipRequest`, `EquipRequest` | Request bodies. |
 | `Dto/CastleResponse` | Response records (slots, cost, buildings, balances). |
 
 ## Changed
@@ -232,3 +250,8 @@ Rules in `BuildRules`: the 2nd Quarry / Lumber Hut needs the 2nd Housing built f
 
 ## Clean start
 If you have old rows from earlier runs, empty the schema (or delete the accounts) once, then restart. `ddl-auto=update` creates the new tables.
+
+## Entity changes for production and storage
+- `Entity/Building`: `last_produced_at` column (new, nullable; null rows start counting now), `collectProductionMinutes`, constructor from a stored building, `swapContentWithStored`.
+- `Entity/CastleBase`: `storedBuildings`, `unequipBuildingAt`, `equipStored`, `canUnequip`.
+- `Entity/StoredBuilding`: new.

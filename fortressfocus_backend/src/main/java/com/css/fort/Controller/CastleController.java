@@ -2,7 +2,9 @@ package com.css.fort.Controller;
 
 import com.css.fort.Dto.BuildRequest;
 import com.css.fort.Dto.CastleResponse;
+import com.css.fort.Dto.EquipRequest;
 import com.css.fort.Dto.RearrangeRequest;
+import com.css.fort.Dto.UnequipRequest;
 import jakarta.validation.Valid;
 import com.css.fort.Service.CastleService;
 import org.springframework.security.core.Authentication;
@@ -39,5 +41,17 @@ public class CastleController {
     @PostMapping("/rearrange")
     public CastleResponse rearrange(Authentication authentication, @Valid @RequestBody RearrangeRequest request) {
         return castleService.rearrange((Long) authentication.getPrincipal(), request.fromSlotId(), request.toSlotId());
+    }
+
+    /** Takes a defense or resource building off the grid into storage. */
+    @PostMapping("/unequip")
+    public CastleResponse unequip(Authentication authentication, @Valid @RequestBody UnequipRequest request) {
+        return castleService.unequip((Long) authentication.getPrincipal(), request.slotId());
+    }
+
+    /** Places a stored building: into an empty slot, or swapped with the building in the given slot. */
+    @PostMapping("/equip")
+    public CastleResponse equip(Authentication authentication, @Valid @RequestBody EquipRequest request) {
+        return castleService.equip((Long) authentication.getPrincipal(), request.storedId(), request.slotId());
     }
 }

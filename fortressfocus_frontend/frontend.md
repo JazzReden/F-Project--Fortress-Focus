@@ -320,3 +320,16 @@ Code: `data/icons.js` (paths and name lists), `components/layout/Icon.jsx` (UI a
 **Adding a building later:** put `public/icons/buildings/<code>.png` (same code as the backend catalog). No code change is needed.
 
 **Replacing a picture:** overwrite the PNG with one of the same name (transparent background; 256x256 for buildings). `tools/make_icons.py` is the script that drew the current set (`python3 tools/make_icons.py public/icons`, needs Pillow); re-running it overwrites any hand-made replacements.
+
+## 14. Resource production, storage and unequip
+
+| File | Responsibility |
+|---|---|
+| `context/GameContext.jsx` | `nextTickAt` (when the next payout is due) plus an effect that re-fetches the castle at that time: the backend pays out every whole minute earned and the new balances replace the old ones. `gains` holds the recent payouts for the notices. New actions `SELECT_STORED`, `CASTLE_REFRESHED`, `GAIN_EXPIRED`; new functions `unequip(slotId)` and `equip(storedId, slotId?)`. |
+| `components/layout/ResourceBar.jsx` | Header pills: coins, stone and wood as `amount / cap`, a floating **+10** each payout, and "Next payout 42s". Cap 0 (no Quarry / Lumber Hut) shows just the amount. A gold border means the storage is full. |
+| `components/layout/GainToasts.jsx` | "Gathered +10 Stone +10 Wood" notice under the header. Fades after 4 seconds. Nothing to click. |
+| `components/sidebar/BuildingPanel.jsx` | Quarry / Lumber Hut: output per minute and storage. **Unequip** button for defense and resource buildings (not core or special). |
+| `components/sidebar/StoredBuildingPanel.jsx` | An unequipped building: **Place in an empty slot**, or when the category is full, **Swap with ...** for each placed building. |
+| `components/sidebar/BuildMenu.jsx` | New **Unequipped** section at the bottom. |
+
+Mock mode (`VITE_MOCK_AUTH=true`) runs the same production, caps, limits and storage in memory, with the real clock (a payout takes a real minute).

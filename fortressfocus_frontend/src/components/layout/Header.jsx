@@ -4,10 +4,12 @@ import { useAuth } from '../../context/AuthContext';
 import { NAV_ITEMS } from '../../data/gameData';
 import Logo from './Logo';
 import KnowledgeCount from './KnowledgeCount';
+import ResourceBar from './ResourceBar';
+import GainToasts from './GainToasts';
 import ThemeToggle from './ThemeToggle';
 import LogoutButton from './LogoutButton';
 
-/** Top bar: logo, page navigation on the left, status controls on the right. */
+/** Top bar: logo, page navigation on the left; resources, knowledge and controls on the right. */
 export default function Header() {
   const { state, dispatch } = useGame();
   const { user } = useAuth();
@@ -32,9 +34,11 @@ export default function Header() {
 
       <div className="header__spacer" />
 
+      {user && <ResourceBar />}
       <KnowledgeCount count={user ? user.knowledge : state.knowledge} />
       <ThemeToggle />
       <LogoutButton />
+      <GainToasts />
     </header>
   );
 }

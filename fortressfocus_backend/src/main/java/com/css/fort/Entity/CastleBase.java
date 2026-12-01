@@ -11,6 +11,7 @@ import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -49,6 +50,12 @@ public class CastleBase {
     @OneToMany(mappedBy = "castle", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("buildingId ASC")
     private List<Building> buildings = new ArrayList<>();
+
+    // Buildings taken off the grid (unequipped). They produce nothing but still count towards limits.
+    @JsonIgnore
+    @OneToMany(mappedBy = "castle", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("storedId ASC")
+    private List<StoredBuilding> storedBuildings = new ArrayList<>();
 
     // Locked buildings this player has unlocked (buildings with unlockedByDefault are always available)
     @JsonIgnore
@@ -123,6 +130,8 @@ public class CastleBase {
 
     // Read-only list for services. The frontend gets getSlots() instead (this field is hidden from JSON).
     public List<Building> getBuildings() { return Collections.unmodifiableList(buildings); }
+
+    public List<StoredBuilding> getStoredBuildings() { return Collections.unmodifiableList(storedBuildings); }
 
     // ----- Slot view for the frontend -----
 
@@ -225,6 +234,65 @@ public class CastleBase {
         requireNotCore(building);
         buildings.remove(building);
         building.setCastle(null);
+    }
+
+    /** True for buildings that may be taken off the grid: defense and resource buildings (not core, not special). */
+    public static boolean canUnequip(Building building) {
+        BuildingCategory category = building.getDefinition().getCategory();
+        return category == BuildingCategory.DEFENSE || category == BuildingCategory.RESOURCE;
+    }
+
+    /** Takes the building out of its slot into storage (keeps level and HP). Core and special buildings stay. */
+    public StoredBuilding unequipBuildingAt(CastleSlot slot) {
+        Building building = requireBuildingAt(slot);
+        requireNotCore(building);
+        if (!canUnequip(building)) {
+            throw new IllegalStateException(building.getDefinition().getName() + " cannot be unequipped");
+        }
+        buildings.remove(building);
+        building.setCastle(null);
+        StoredBuilding stored = new StoredBuilding(this, building);
+        storedBuildings.add(stored);
+        return stored;
+    }
+
+    /**
+     * Places a stored building on the grid. With no slot it goes into the first empty slot of its
+     * category; with a slot that is occupied the two swap (the occupant goes to storage).
+     */
+    public Building equipStored(Long storedId, CastleSlot slot) {
+        StoredBuilding stored = storedBuildings.stream()
+                .filter(s -> Objects.equals(s.getStoredId(), storedId))
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException("That unequipped building was not found"));
+        BuildingCategory category = stored.getDefinition().getCategory();
+        if (slot == null) {
+            slot = firstEmptySlot(category)
+                    .orElseThrow(() -> new IllegalStateException("No empty " + category.getId() + " slot. Choose a building to swap with."));
+        }
+        if (slot.getCategory() != category) {
+            throw new IllegalArgumentException(stored.getDefinition().getName() + " cannot go in a " + slot.getCategory().getId() + " slot");
+        }
+        Optional<Building> occupant = getBuildingAt(slot);
+        if (occupant.isEmpty()) {
+            storedBuildings.remove(stored);
+            stored.setCastle(null);
+            Building placed = new Building(stored, slot);
+            buildings.add(placed);
+            placed.setCastle(this);
+            return placed;
+        }
+        Building current = occupant.get();
+        requireNotCore(current);
+        current.swapContentWithStored(stored);
+        return current;
+    }
+
+    private Optional<CastleSlot> firstEmptySlot(BuildingCategory category) {
+        for (CastleSlot candidate : CastleSlot.values()) {
+            if (candidate.getCategory() == category && isSlotEmpty(candidate)) return Optional.of(candidate);
+        }
+        return Optional.empty();
     }
 
     /** Moves a building to an empty slot of the same category. Core buildings cannot move. */

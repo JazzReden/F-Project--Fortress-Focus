@@ -5,6 +5,8 @@ import com.css.fort.Entity.BuildCost;
 import com.css.fort.Entity.Building;
 import com.css.fort.Entity.CastleBase;
 import com.css.fort.Entity.Materials;
+import com.css.fort.Entity.StoredBuilding;
+import com.css.fort.Service.BuildRules;
 
 import java.util.List;
 
@@ -20,6 +22,8 @@ public record CastleResponse(
         double maxHealthPoints,
         List<SlotResponse> slots,
         List<BuildOptionResponse> options,
+        List<StoredResponse> stored,
+        ProductionResponse production,
         MaterialsResponse materials) {
 
     /** Cost shaped like the frontend's cost object. */
@@ -31,7 +35,7 @@ public record CastleResponse(
 
     /** A placed building; null in a slot means the slot is empty. */
     public record BuildingResponse(Long buildingId, String code, String name, String category, String summary,
-                                   int level, int hp, int maxHp) {
+                                   int level, int hp, int maxHp, String produces, int perMinute, boolean canUnequip) {
         public static BuildingResponse from(Building b) {
             return new BuildingResponse(
                     b.getBuildingId(),
@@ -39,9 +43,32 @@ public record CastleResponse(
                     b.getDefinition().getName(),
                     b.getDefinition().getCategory().getId(),
                     b.getDefinition().getSummary(),
-                    b.getBuildingLvl(), b.getBuildingHp(), b.getMaxBuildingHp());
+                    b.getBuildingLvl(), b.getBuildingHp(), b.getMaxBuildingHp(),
+                    BuildRules.produces(b.getDefinition().getCode()),
+                    BuildRules.produces(b.getDefinition().getCode()) == null ? 0 : BuildRules.PRODUCTION_PER_MINUTE,
+                    CastleBase.canUnequip(b));
         }
     }
+
+    /** An unequipped building waiting in storage. */
+    public record StoredResponse(Long storedId, String code, String name, String category, String summary,
+                                 int level, int hp, int maxHp, String produces, int perMinute) {
+        public static StoredResponse from(StoredBuilding s) {
+            String code = s.getDefinition().getCode();
+            String produces = BuildRules.produces(code);
+            return new StoredResponse(s.getStoredId(), code, s.getDefinition().getName(),
+                    s.getDefinition().getCategory().getId(), s.getDefinition().getSummary(),
+                    s.getBuildingLvl(), s.getBuildingHp(), s.getMaxBuildingHp(),
+                    produces, produces == null ? 0 : BuildRules.PRODUCTION_PER_MINUTE);
+        }
+    }
+
+    /**
+     * Resource production: output per minute and storage cap (250 per equipped Quarry / Lumber Hut),
+     * seconds until the next payout (-1 when nothing produces) and what THIS request just paid out.
+     */
+    public record ProductionResponse(int stonePerMinute, int woodPerMinute, int stoneCap, int woodCap,
+                                     int secondsToNext, int gainedStone, int gainedWood) {}
 
     /** A building the player can build, with the price of the NEXT copy. lockedReason is null when buildable. */
     public record BuildOptionResponse(String code, String name, String category, String summary,
@@ -51,7 +78,8 @@ public record CastleResponse(
     public record SlotResponse(String id, int col, int row, int rowSpan, String category,
                                BuildingResponse building, boolean canBuild) {}
 
-    public static CastleResponse from(CastleBase castle, Materials materials, List<BuildOptionResponse> options) {
+    public static CastleResponse from(CastleBase castle, Materials materials, List<BuildOptionResponse> options,
+                                      ProductionResponse production) {
         List<SlotResponse> slots = castle.getSlots().stream()
                 .map(s -> new SlotResponse(
                         s.id(), s.col(), s.row(), s.rowSpan(), s.category().getId(),
@@ -62,6 +90,8 @@ public record CastleResponse(
                 castle.getCastleLvl(), castle.getVisualTier(), castle.getDefenderPower(),
                 castle.getHealthPoints(), castle.getMaxHealthPoints(),
                 slots, options,
+                castle.getStoredBuildings().stream().map(StoredResponse::from).toList(),
+                production,
                 MaterialsResponse.from(materials));
     }
 }
