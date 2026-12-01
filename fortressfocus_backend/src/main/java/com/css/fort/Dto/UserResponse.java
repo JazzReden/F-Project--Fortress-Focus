@@ -12,7 +12,11 @@ import com.css.fort.Entity.User;
 public record UserResponse(Long userId, String username, String email, Role role, MaterialsResponse materials) {
 
     /** The player's balances; the header shows knowledge, the build menu uses the rest. */
-    public record MaterialsResponse(int coins, int diamonds, int stone, int wood, int knowledge) {}
+    public record MaterialsResponse(int coins, int diamonds, int stone, int wood, int knowledge) {
+        public static MaterialsResponse from(Materials m) {
+            return new MaterialsResponse(m.getCoins(), m.getDiamonds(), m.getStone(), m.getWood(), m.getKnowledge());
+        }
+    }
 
     /** Copies the public fields of a User (and its Materials) into a response. */
     public static UserResponse from(User user) {
@@ -22,6 +26,6 @@ public record UserResponse(Long userId, String username, String email, Role role
                 user.getUsername(),
                 user.getEmail(),
                 user.getRole(),
-                new MaterialsResponse(m.getCoins(), m.getDiamonds(), m.getStone(), m.getWood(), m.getKnowledge()));
+                MaterialsResponse.from(m));
     }
 }

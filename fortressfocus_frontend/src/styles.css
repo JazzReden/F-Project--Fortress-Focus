@@ -227,6 +227,23 @@ button { font: inherit; color: inherit; }
 .tile--highlight { border-color: var(--accent); }
 .tile--selected { border-color: var(--text); color: var(--text); }
 .tile--rearranging { border-style: dashed; }
+.tile--empty { background: transparent; border-style: dashed; opacity: 0.45; cursor: default; }
+.tile--buildable { opacity: 1; cursor: pointer; font-size: 22px; color: var(--accent); border-color: var(--accent); }
+.tile--buildable:hover { background: var(--card); }
+.castle-note { margin: auto; display: flex; flex-direction: column; align-items: center; gap: 12px; color: var(--text-muted); text-align: center; }
+
+/* Build panel (empty housing tile selected) */
+.build-panel { display: flex; flex-direction: column; gap: 12px; }
+.build-panel__title { margin: 0; font-family: var(--font-serif); font-size: 22px; color: var(--text); }
+.build-panel__summary { margin: 0; color: var(--text-muted); font-size: 12px; line-height: 1.5; }
+.build-panel__costs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.build-panel__cost { display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; background: var(--card); border: 1px solid var(--border); border-radius: 8px; font-size: 13px; color: var(--text); }
+.build-panel__cost--short { border-color: var(--error); color: var(--error); }
+.build-panel__have { color: var(--text-muted); font-size: 11px; }
+.build-panel__error { margin: 0; color: var(--error); font-size: 12px; }
+.btn--primary { background: var(--gold); border-color: var(--gold); color: var(--gold-text); }
+.btn--primary:hover { background: var(--gold-hover); border-color: var(--gold-hover); color: var(--gold-text); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
 /* ---------- 6. Sidebar ---------- */
 .sidebar {

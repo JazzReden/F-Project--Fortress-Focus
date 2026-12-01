@@ -82,9 +82,9 @@ public class CastleBase {
     protected CastleBase() {}
 
     /**
-     * Creates the castle with its three core buildings: the Keep in slot-3 and Housing in
-     * slot-2 and slot-4. Every other slot starts empty. Call this once at signup, passing the
-     * catalog entries with codes "keep" and "housing".
+     * Creates the starter castle: the Keep in slot-3 and ONE Housing in slot-2. Every other slot
+     * (including the second housing slot, slot-4) starts empty. Call this once at signup, passing
+     * the catalog entries with codes "keep" and "housing".
      */
     public CastleBase(User user, BuildingDefinition keep, BuildingDefinition housing) {
         requireCoreBuilding(keep, KEEP_CODE);
@@ -96,9 +96,7 @@ public class CastleBase {
         this.maxHealthPoints = STARTING_HEALTH;
         this.healthPoints = STARTING_HEALTH;
         place(keep, KEEP_SLOT);
-        for (CastleSlot slot : HOUSING_SLOTS) {
-            place(housing, slot);
-        }
+        place(housing, HOUSING_SLOTS.get(0));
     }
 
     // ----- Getters / setters -----
@@ -200,6 +198,25 @@ public class CastleBase {
             throw new IllegalStateException(definition.getName() + " is locked");
         }
         return place(definition, slot);
+    }
+
+    /** True while one of the two housing slots (slot-2, slot-4) is still empty. */
+    public boolean canBuildHousing() {
+        return HOUSING_SLOTS.stream().anyMatch(this::isSlotEmpty);
+    }
+
+    /**
+     * Builds a Housing in the first empty housing slot and returns it. Charging the player
+     * (Materials.spendBuildCost) belongs in the service, in the same transaction.
+     */
+    public Building buildHousing(BuildingDefinition housing) {
+        requireCoreBuilding(housing, HOUSING_CODE);
+        for (CastleSlot slot : HOUSING_SLOTS) {
+            if (isSlotEmpty(slot)) {
+                return place(housing, slot);
+            }
+        }
+        throw new IllegalStateException("Both housing slots are already built");
     }
 
     /** Removes a building from its slot. Core buildings cannot be removed. */

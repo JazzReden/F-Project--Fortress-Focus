@@ -20,6 +20,9 @@ function authReducer(state, action) {
         : { status: 'anonymous', user: null };
     case 'LOGGED_IN':
       return { status: 'authenticated', user: action.user };
+    case 'MATERIALS_UPDATED':
+      // Fresh balances from the backend (e.g. after building); the header reads them from here.
+      return state.user ? { ...state, user: { ...state.user, ...action.materials } } : state;
     case 'LOGGED_OUT':
       return { status: 'anonymous', user: null };
     default:
@@ -27,7 +30,7 @@ function authReducer(state, action) {
   }
 }
 
-/** Provides { status, user, login, register, logout } to the app. */
+/** Provides { status, user, login, register, logout, updateMaterials } to the app. */
 export function AuthProvider({ children }) {
   const [state, dispatch] = useReducer(authReducer, initialState);
 
@@ -75,7 +78,12 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
-  return <AuthContext.Provider value={{ ...state, login, register, logout }}>{children}</AuthContext.Provider>;
+  /** Replaces the balances of the signed-in user with the ones the backend returned. */
+  const updateMaterials = useCallback((materials) => {
+    dispatch({ type: 'MATERIALS_UPDATED', materials });
+  }, []);
+
+  return <AuthContext.Provider value={{ ...state, login, register, logout, updateMaterials }}>{children}</AuthContext.Provider>;
 }
 
 /** Hook to read auth state and actions; must be used inside <AuthProvider>. */

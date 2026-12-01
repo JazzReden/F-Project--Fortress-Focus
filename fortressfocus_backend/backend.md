@@ -164,3 +164,47 @@ On Windows use `curl.exe` and escape the quotes, or use Postman.
 - **Cookie `Secure` flag** is off for plain-HTTP development. Turn it on behind HTTPS.
 - **Schema changes** use `ddl-auto=update`; move to Flyway or Liquibase before real data matters.
 - `Role.ADMIN` exists but there are no admin endpoints.
+
+---
+
+# Castle API (gameplay)
+
+## Starter state
+A new account gets, in the **same transaction** as the `users` row (`AuthService.register`):
+- `materials`: 500 coins, 50 diamonds, 200 stone, 200 wood, 20 knowledge
+- `castle_base` with two `building` rows: **Keep in slot-3** and **one Housing in slot-2**. Everything else, including the second housing slot (slot-4), is empty.
+
+Accounts created before this change have no castle; `GET /api/castle` creates the starter castle the first time it is called.
+
+## Endpoints (all need the session cookie; the user id comes from the session)
+| Method | Path | Result |
+|---|---|---|
+| GET | `/api/castle` | `{ castleLvl, visualTier, defenderPower, healthPoints, maxHealthPoints, slots[], canBuildHousing, housingCost, materials }` |
+| POST | `/api/castle/housing` | Builds the second Housing, returns the same body (new balances included). |
+
+`slots[]` has all 12 slots: `{ id, col, row, rowSpan, category, building|null, canBuild }`. `building` is `{ buildingId, code, name, category, level, hp, maxHp }`. `canBuild` is true for an empty core (housing) slot.
+
+Errors use the usual `{ message, fieldErrors }`: **409** when both housing slots are built, when the player cannot afford it, or when two purchases collide; **401** when not signed in.
+
+## Housing cost
+50 coins, 20 stone, 40 wood (knowledge 0). The constant is `CatalogSeeder.HOUSING_COST`; the seeder writes it into `building_definition` at every startup, so edit it there and restart. `CastleService` always charges the cost stored on the definition.
+
+## New classes
+| Class | Role |
+|---|---|
+| `Config/CatalogSeeder` | Idempotent upsert of the `keep` and `housing` definitions at startup. Other buildings come later. |
+| `Repository/CastleRepository`, `BuildingDefinitionRepository` | Castle by user id; definition by code. |
+| `Service/CastleService` | `createStarterCastle`, `getCastle`, `buildHousing`. Uses `TransactionTemplate` so a purchase (check slot, check balance, spend, place) is one transaction. |
+| `Controller/CastleController` | The two endpoints. |
+| `Dto/CastleResponse` | Response records (slots, cost, buildings, balances). |
+
+## Changed
+- `Entity/CastleBase`: the constructor places Keep + **one** Housing; new `canBuildHousing()` and `buildHousing()`.
+- `Service/AuthService`: creates the starter castle at registration.
+- `Dto/UserResponse`: `MaterialsResponse.from(Materials)`.
+
+## Double-spend protection
+`Materials` has `@Version`. Two simultaneous Build requests: the second fails to commit and the player gets a 409; the unique `(castle, slot)` key blocks a double placement as well.
+
+## Clean start
+If you have old rows from earlier runs, empty the schema (or delete the accounts) once, then restart. `ddl-auto=update` creates the new tables.

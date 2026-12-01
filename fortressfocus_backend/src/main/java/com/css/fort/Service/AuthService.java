@@ -20,19 +20,22 @@ public class AuthService {
 
     private final UserRepository users;
     private final PasswordEncoder passwordEncoder;
+    private final CastleService castleService;
 
     // A real Argon2 hash that matches nobody. Login compares against it when the email is unknown,
     // so an unknown email takes as long as a wrong password and cannot be told apart by timing.
     private final String dummyHash;
 
-    public AuthService(UserRepository users, PasswordEncoder passwordEncoder) {
+    public AuthService(UserRepository users, PasswordEncoder passwordEncoder, CastleService castleService) {
         this.users = users;
+        this.castleService = castleService;
         this.passwordEncoder = passwordEncoder;
         this.dummyHash = passwordEncoder.encode("fortress-focus-dummy-password");
     }
 
     /**
      * Creates the account: hashes the password with Argon2 and inserts one row into users.
+     * The starter castle (Keep + one Housing) is created in the same transaction.
      * The User constructor also creates the Materials row (starter balances) in the same save.
      * Throws 409 with fieldErrors when the display name or email is already taken.
      */
@@ -52,7 +55,9 @@ public class AuthService {
         User user = new User(request.username(), request.email(), passwordEncoder.encode(request.password()));
         try {
             // Flush now so a duplicate that slipped past the checks above fails here, not after returning.
-            return users.saveAndFlush(user);
+            User saved = users.saveAndFlush(user);
+            castleService.createStarterCastle(saved); // Keep + one Housing, same transaction
+            return saved;
         } catch (DataIntegrityViolationException e) {
             // Two people registered the same name or email at the same moment.
             throw new ApiException(HttpStatus.CONFLICT, "That display name or email is already taken.");

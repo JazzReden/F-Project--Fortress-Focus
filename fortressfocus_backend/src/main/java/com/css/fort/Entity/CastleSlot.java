@@ -16,7 +16,7 @@ import java.util.List;
  *  row 2  RESOURCE   SPECIAL   (keep)    SPECIAL   RESOURCE
  *  row 3  DEFENSE    RESOURCE  RESOURCE
  *
- * CORE slots hold the Keep (slot-3, two rows tall) and two Housing buildings (slot-2, slot-4).
+ * CORE slots hold the Keep (slot-3, two rows tall) and up to two Housing buildings (slot-2, slot-4).
  */
 public enum CastleSlot {
 

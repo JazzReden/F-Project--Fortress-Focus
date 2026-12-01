@@ -1,24 +1,39 @@
 # Fortress Focus: Frontend Guide
 
+React + Vite. This file says where everything lives and what each file is responsible for.
+
+```bash
+npm install
+npm run dev
+```
+
 ## 1. Folder map
 
 ```
 index.html                  Vite page; loads /src/main.jsx
-package.json, vite.config.js
+package.json, vite.config.js   (vite.config.js proxies /api to Spring Boot)
+.env.example                Frontend flags (mock auth, API base)
 src/
   main.jsx                  Entry: mounts <App /> and imports styles.css
-  App.jsx                   Providers + Header + current page
+  App.jsx                   Providers, auth gate (login/register vs app), Header + current page
   styles.css                The only stylesheet (theme variables + all components)
   context/
     ThemeContext.jsx        Light/dark theme (reducer + effect)
     GameContext.jsx         Page, sidebar view, selection, rearrange, knowledge (reducer)
+    AuthContext.jsx         Signed-in user + login / register / logout (reducer + session check)
+  api/
+    client.js               fetch wrapper + ApiError
+    authApi.js              register, login, logout, current user (+ mock mode)
+  utils/
+    validation.js           Login / register form rules
   data/
     gameData.js             Nav items, categories, building catalog, castle layout
   components/
     layout/                 Header and its pieces
     castle/                 Castle grid (left side of the castle page)
     sidebar/                Build menu and category views (right side)
-  pages/                    One file per header page
+    auth/                   Login and register building blocks
+  pages/                    One file per header page, plus login / register
 ```
 
 ## 2. Component tree
@@ -26,7 +41,23 @@ src/
 ```
 App
 ├─ ThemeProvider
-└─ GameProvider
+└─ AuthProvider
+   └─ AuthGate (in App.jsx)
+      ├─ "Checking your session..."        status: checking
+      ├─ AuthPage                          status: anonymous
+      │  ├─ LoginPage
+      │  │  └─ AuthLayout  (Logo, ThemeToggle, top link, AuthArt)
+      │  │     └─ LoginForm  (TextField x2, LinkButton, SubmitButton)
+      │  └─ RegisterPage
+      │     └─ AuthLayout
+      │        └─ RegisterForm  (TextField x3, LinkButton, SubmitButton)
+      └─ GameProvider + AppShell           status: authenticated (tree below)
+```
+
+Inside the logged-in app:
+
+```
+GameProvider
    └─ AppShell (in App.jsx)
       ├─ Header
       │  ├─ Logo
@@ -60,7 +91,7 @@ App
 | File | Responsible for |
 |---|---|
 | `main.jsx` | Mounts `<App />` into `#root`, imports `styles.css`. |
-| `App.jsx` | Wraps everything in `ThemeProvider` and `GameProvider`. `AppShell` renders `Header` and the page matching `state.page` (`PAGES` map) and keeps `document.title` in sync (effect). |
+| `App.jsx` | Wraps everything in `ThemeProvider` and `AuthProvider`. `AuthGate` shows the session check, `AuthPage` (logged out), or `GameProvider` + `AppShell` (logged in, so game state resets on logout). `AppShell` renders `Header` and the page matching `state.page` (`PAGES` map) and keeps `document.title` in sync (effect). |
 | `styles.css` | All styling. Sections: theme variables, base, shared pieces, header, castle page, sidebar, placeholder pages, small screens. |
 
 ### `context/`
@@ -68,6 +99,7 @@ App
 |---|---|
 | `ThemeContext.jsx` | `ThemeProvider` and `useTheme()`. Reducer actions: `TOGGLE`, `SET`. An effect writes `data-theme` on `<html>` and saves the choice to `localStorage`. Dark is the default. |
 | `GameContext.jsx` | `GameProvider` and `useGame()` returning `{ state, dispatch }`. Reducer actions are listed in section 4. |
+| `AuthContext.jsx` | `AuthProvider` and `useAuth()` returning `{ status, user, login, register, logout }`. Reducer actions: `SESSION_CHECKED`, `LOGGED_IN`, `LOGGED_OUT`. An effect asks the backend for an existing session on load. |
 
 ### `data/`
 | File | Responsible for |
@@ -77,11 +109,11 @@ App
 ### `components/layout/`
 | File | Responsible for |
 |---|---|
-| `Header.jsx` | Top bar. Renders logo, nav buttons (dispatch `NAVIGATE`), then knowledge, theme toggle, log-out. |
+| `Header.jsx` | Top bar. Renders logo, nav buttons (dispatch `NAVIGATE`), then knowledge (taken from the signed-in user), theme toggle, log-out. |
 | `Logo.jsx` | "Fortress Focus" text logo. |
 | `KnowledgeCount.jsx` | Pill showing the knowledge number (prop `count`). |
 | `ThemeToggle.jsx` | Button calling `toggleTheme()` from `useTheme()`. |
-| `LogoutButton.jsx` | Log-out button. Display only for now. |
+| `LogoutButton.jsx` | Calls `logout()` from `useAuth()`; the gate then shows the login page. |
 | `Icon.jsx` | Placeholder icon (outlined box). Used everywhere an icon is needed. `name` is only a label for now. |
 
 ### `components/castle/`
@@ -104,9 +136,33 @@ App
 | `CostList.jsx` | Lists non-zero costs in the order of `COST_LABELS`. |
 | `SidebarFooter.jsx` | Category description note (only when a category is open) and the Rearrange / Done toggle (dispatches `TOGGLE_REARRANGE`). |
 
+### `api/`
+| File | Responsible for |
+|---|---|
+| `client.js` | `apiRequest(path, { method, body })`: JSON in/out, sends the session cookie, throws `ApiError { status, message, fieldErrors }`. Status 0 means the server could not be reached. |
+| `authApi.js` | `registerUser`, `loginUser`, `logoutUser`, `fetchCurrentUser`. Maps the backend `User` JSON (materials nested) to `{ id, username, email, coins, diamonds, stone, wood, knowledge }`. Mock mode lives here. |
+
+### `utils/`
+| File | Responsible for |
+|---|---|
+| `validation.js` | `validateLogin`, `validateRegister` and field rules. Limits mirror the `User` entity (display name 3-30, email up to 255, password 8-128). |
+
+### `components/auth/`
+| File | Responsible for |
+|---|---|
+| `AuthLayout.jsx` | Shared frame: logo, top-right link, theme toggle, form column and art column. |
+| `LoginForm.jsx` | Login heading, email, password, remember me, forgot password (not wired), submit, switch link. |
+| `RegisterForm.jsx` | Register heading and fields. "Display name" is saved as `username`. Maps server `fieldErrors` under their fields. |
+| `TextField.jsx` | Labeled input with an error line. |
+| `SubmitButton.jsx` | Gold full-width submit with a loading label. |
+| `LinkButton.jsx` | Button styled as a link (`muted` = underlined grey). |
+| `AuthArt.jsx` | Placeholder art (`banner` or `star`) with a caption. |
+
 ### `pages/`
 | File | Responsible for |
 |---|---|
+| `LoginPage.jsx`, `RegisterPage.jsx` | Compose `AuthLayout` + form + art, with the page's top-right link. |
+| `AuthPage.jsx` | Holds which of the two is showing (`login` or `register`) and sets the tab title (effect). |
 | `CastlePage.jsx` | Castle page layout: `MainContent` + `Sidebar`. |
 | `PlaceholderPage.jsx` | Shared "Coming soon" page. |
 | `StudyTimerPage.jsx`, `BreweryPage.jsx`, `DefensePage.jsx`, `LevelsPage.jsx` | One page each, currently a `PlaceholderPage`. Replace their bodies when the pages are designed. |
@@ -131,6 +187,13 @@ App
 | `SELECT_SLOT { slotId }` | Selects or deselects a tile | `CastleGrid` |
 | `TOGGLE_REARRANGE` | Flips rearrange mode | `SidebarFooter` |
 
+**Auth state** (`AuthContext.jsx`, one `useReducer`)
+
+| Field | Meaning |
+|---|---|
+| `status` | `'checking'` (asking the backend), `'anonymous'` (show login/register), `'authenticated'` (show the app) |
+| `user` | `{ id, username, email, coins, diamonds, stone, wood, knowledge }` or `null` |
+
 **Theme state** (`ThemeContext.jsx`): `theme` is `'dark'` or `'light'`, toggled from `ThemeToggle`.
 
 **Effects**
@@ -140,6 +203,8 @@ App
 | `ThemeContext.jsx` | On theme change: sets `data-theme` on `<html>` and saves to `localStorage`. |
 | `App.jsx` | On page change: updates the browser tab title. |
 | `CategoryView.jsx` | While a category is open: listens for Escape (removed on cleanup). |
+| `AuthContext.jsx` | On load: asks `GET /api/auth/me` whether a session exists (ignores the answer if unmounted). |
+| `AuthPage.jsx` | On screen change: updates the browser tab title. |
 
 ## 5. How the screen is connected
 
@@ -168,10 +233,9 @@ To add a building: add an entry to `BUILDINGS` in `data/gameData.js`, then place
 ## 8. Decisions and stubs
 
 - **Housing** appears on the grid but is not in a build menu, since Special is limited to Brewery and Study Hall. It is a `core` building like the Keep.
-- **Not wired yet:** Upgrade and Unlock buttons, Log-out, and actual tile rearranging (the toggle only changes tile styling).
+- **Not wired yet:** Upgrade and Unlock buttons, Forgot password, and actual tile rearranging (the toggle only changes tile styling).
 - **Numbers** (costs, dps, knowledge) are placeholder data.
 - Building images are not in yet. Tiles show names only.
-
 
 ## 9. How the frontend reaches MySQL
 
@@ -207,3 +271,20 @@ MySQL Workbench  ---------------------------------------------------------------
 
 Until the endpoints exist, copy `.env.example` to `.env.local` and set `VITE_MOCK_AUTH=true`. Login and register then succeed locally with a demo user (knowledge 128). Registering with `taken@example.com` shows the "already registered" error. Restart `npm run dev` after changing it. Leave it `false` to use the real backend.
 
+---
+
+## 12. Castle connected to the account
+
+The grid is no longer drawn from `CASTLE_SLOTS`. It comes from `GET /api/castle` for the signed-in account.
+
+| File | Responsibility |
+|---|---|
+| `api/castleApi.js` | `fetchCastle()` and `buildHousing()`; in mock mode (`VITE_MOCK_AUTH=true`) they use an in-memory castle with the same rules. |
+| `context/GameContext.jsx` | New state `castle`, `castleStatus`, `castleError`, `building`; effect loads the castle on mount; `buildHousing()` and `loadCastle()` come from `useGame()`. |
+| `context/AuthContext.jsx` | New `updateMaterials()` so balances from the backend refresh `user` (the header). |
+| `components/castle/CastleGrid.jsx` | Renders `castle.slots`; loading and error ("Try again") states. |
+| `components/castle/BuildingTile.jsx` | Placed building = name. Empty housing slot = dashed "+" tile (clickable). Other empty slots are inert placeholders. |
+| `components/sidebar/BuildSlotPanel.jsx` | Shown when an empty housing tile is selected: cost, "you have N", Build and Cancel. Build is disabled when you cannot afford it or while a request is running. |
+| `components/sidebar/Sidebar.jsx` | Shows `BuildSlotPanel` before the build menu when such a tile is selected. |
+
+The static build menu (`gameData.js` catalog) is still placeholder data. `CASTLE_SLOTS` is now unused and can be deleted.
