@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useReducer } from 'react';
 import { INITIAL_KNOWLEDGE } from '../data/gameData';
 import { useAuth } from './AuthContext';
-import { buildHousing as buildHousingRequest, fetchCastle } from '../api/castleApi';
+import { buildBuilding, fetchCastle } from '../api/castleApi';
 
 // Shared UI/game state, updated through one reducer.
 //   page           which header page is showing
@@ -61,7 +61,7 @@ function gameReducer(state, action) {
   }
 }
 
-/** Provides { state, dispatch, loadCastle, buildHousing } to the whole app. */
+/** Provides { state, dispatch, loadCastle, build } to the whole app. */
 export function GameProvider({ children }) {
   const [state, dispatch] = useReducer(gameReducer, initialState);
   const { updateMaterials } = useAuth();
@@ -95,20 +95,23 @@ export function GameProvider({ children }) {
     };
   }, [updateMaterials]);
 
-  /** Builds the second Housing. The backend charges the account; we show what it returns. */
-  const buildHousing = useCallback(async () => {
-    dispatch({ type: 'BUILD_STARTED' });
-    try {
-      const castle = await buildHousingRequest();
-      dispatch({ type: 'BUILD_DONE', castle });
-      updateMaterials(castle.materials);
-    } catch (err) {
-      dispatch({ type: 'BUILD_FAILED', message: err.message || 'Could not build Housing.' });
-    }
-  }, [updateMaterials]);
+  /** Builds `code` in `slotId`. The backend charges the account; we show what it returns. */
+  const build = useCallback(
+    async (slotId, code) => {
+      dispatch({ type: 'BUILD_STARTED' });
+      try {
+        const castle = await buildBuilding(slotId, code);
+        dispatch({ type: 'BUILD_DONE', castle });
+        updateMaterials(castle.materials);
+      } catch (err) {
+        dispatch({ type: 'BUILD_FAILED', message: err.message || 'Could not build.' });
+      }
+    },
+    [updateMaterials]
+  );
 
   return (
-    <GameContext.Provider value={{ state, dispatch, loadCastle, buildHousing }}>{children}</GameContext.Provider>
+    <GameContext.Provider value={{ state, dispatch, loadCastle, build }}>{children}</GameContext.Provider>
   );
 }
 

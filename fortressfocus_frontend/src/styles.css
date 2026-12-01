@@ -533,3 +533,10 @@ button { font: inherit; color: inherit; }
   .auth-switch--spaced { margin-top: 24px; }
   .auth-topbar { flex-wrap: wrap; }
 }
+
+/* Build panel options and placed-building cards */
+.build-panel__option { display: flex; flex-direction: column; gap: 10px; padding: 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; }
+.build-panel__name { margin: 0; font-size: 15px; color: var(--text); }
+.build-panel__free { margin: 0; color: var(--accent); font-size: 12px; }
+button.build-card, button.building-row { width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+button.build-card:hover, button.building-row:hover { border-color: var(--text-muted); }

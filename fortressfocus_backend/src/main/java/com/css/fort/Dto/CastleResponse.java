@@ -19,8 +19,7 @@ public record CastleResponse(
         double healthPoints,
         double maxHealthPoints,
         List<SlotResponse> slots,
-        boolean canBuildHousing,
-        CostResponse housingCost,
+        List<BuildOptionResponse> options,
         MaterialsResponse materials) {
 
     /** Cost shaped like the frontend's cost object. */
@@ -31,7 +30,7 @@ public record CastleResponse(
     }
 
     /** A placed building; null in a slot means the slot is empty. */
-    public record BuildingResponse(Long buildingId, String code, String name, String category,
+    public record BuildingResponse(Long buildingId, String code, String name, String category, String summary,
                                    int level, int hp, int maxHp) {
         public static BuildingResponse from(Building b) {
             return new BuildingResponse(
@@ -39,25 +38,30 @@ public record CastleResponse(
                     b.getDefinition().getCode(),
                     b.getDefinition().getName(),
                     b.getDefinition().getCategory().getId(),
+                    b.getDefinition().getSummary(),
                     b.getBuildingLvl(), b.getBuildingHp(), b.getMaxBuildingHp());
         }
     }
 
-    /** One grid cell. canBuild is true for an empty core (housing) slot. */
+    /** A building the player can build, with the price of the NEXT copy. lockedReason is null when buildable. */
+    public record BuildOptionResponse(String code, String name, String category, String summary,
+                                      CostResponse cost, int built, String lockedReason) {}
+
+    /** One grid cell. canBuild is true for any empty slot. */
     public record SlotResponse(String id, int col, int row, int rowSpan, String category,
                                BuildingResponse building, boolean canBuild) {}
 
-    public static CastleResponse from(CastleBase castle, Materials materials, BuildCost housingCost) {
+    public static CastleResponse from(CastleBase castle, Materials materials, List<BuildOptionResponse> options) {
         List<SlotResponse> slots = castle.getSlots().stream()
                 .map(s -> new SlotResponse(
                         s.id(), s.col(), s.row(), s.rowSpan(), s.category().getId(),
                         s.building() == null ? null : BuildingResponse.from(s.building()),
-                        s.building() == null && !s.category().isBuildable()))
+                        s.building() == null))
                 .toList();
         return new CastleResponse(
                 castle.getCastleLvl(), castle.getVisualTier(), castle.getDefenderPower(),
                 castle.getHealthPoints(), castle.getMaxHealthPoints(),
-                slots, castle.canBuildHousing(), CostResponse.from(housingCost),
+                slots, options,
                 MaterialsResponse.from(materials));
     }
 }

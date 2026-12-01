@@ -179,23 +179,43 @@ Accounts created before this change have no castle; `GET /api/castle` creates th
 ## Endpoints (all need the session cookie; the user id comes from the session)
 | Method | Path | Result |
 |---|---|---|
-| GET | `/api/castle` | `{ castleLvl, visualTier, defenderPower, healthPoints, maxHealthPoints, slots[], canBuildHousing, housingCost, materials }` |
-| POST | `/api/castle/housing` | Builds the second Housing, returns the same body (new balances included). |
+| GET | `/api/castle` | `{ castleLvl, visualTier, defenderPower, healthPoints, maxHealthPoints, slots[], options[], materials }` |
+| POST | `/api/castle/build` | Body `{ "slotId": "slot-6", "code": "quarry" }`. Builds it and returns the same body as GET. |
 
-`slots[]` has all 12 slots: `{ id, col, row, rowSpan, category, building|null, canBuild }`. `building` is `{ buildingId, code, name, category, level, hp, maxHp }`. `canBuild` is true for an empty core (housing) slot.
+`slots[]` has all 12 slots: `{ id, col, row, rowSpan, category, building|null, canBuild }`. `building` is `{ buildingId, code, name, category, summary, level, hp, maxHp }`. `canBuild` is true for any empty slot.
 
-Errors use the usual `{ message, fieldErrors }`: **409** when both housing slots are built, when the player cannot afford it, or when two purchases collide; **401** when not signed in.
+`options[]` is everything the player can build: `{ code, name, category, summary, cost, built, lockedReason }`. `cost` is the price of the NEXT copy; `lockedReason` is null when buildable ("Already built." or "Build your second Housing first.").
 
-## Housing cost
-50 coins, 20 stone, 40 wood (knowledge 0). The constant is `CatalogSeeder.HOUSING_COST`; the seeder writes it into `building_definition` at every startup, so edit it there and restart. `CastleService` always charges the cost stored on the definition.
+Errors use `{ message, fieldErrors }`: **400** unknown slot/building or wrong category for the slot; **409** slot taken, limit reached, second-housing rule, not enough materials, or two purchases colliding; **401** not signed in.
+
+## Building costs (CatalogSeeder + BuildRules)
+Costs are coins / knowledge / stones / woods. Edit `CatalogSeeder` and restart to change a price.
+
+| Building | Category | Cost | Limit |
+|---|---|---|---|
+| Keep | core | free (at signup) | 1 |
+| Housing | core | 1st free (signup); 2nd 50 coins, 20 stones, 40 woods | 2 |
+| Quarry | resource | 1st: 50 coins, 5 knowledge. 2nd: 100 coins, 10 knowledge | 2 |
+| Lumber Hut | resource | same as Quarry | 2 |
+| Wizard Tower | defense | 120 coins, 20 knowledge, 120 stones, 40 woods | slots |
+| Archer Tower | defense | 100 coins, 10 knowledge, 100 stones, 50 woods | slots |
+| Ballista | defense | 200 coins, 40 knowledge, 100 stones, 200 woods | slots |
+| Crossbow Tower | defense | 160 coins, 40 knowledge, 80 stones, 160 woods | slots |
+| Tesla Tower | defense | 200 coins, 50 knowledge | slots |
+| Study Hall | special | free | 1 |
+| Brewery | special | free | 1 |
+
+Rules in `BuildRules`: the 2nd Quarry / Lumber Hut needs the 2nd Housing built first; "slots" means only the number of defense slots (3) limits it. A building must match the slot category (defense 3, resource 4, special 2, core 2 housing).
 
 ## New classes
 | Class | Role |
 |---|---|
 | `Config/CatalogSeeder` | Idempotent upsert of the `keep` and `housing` definitions at startup. Other buildings come later. |
 | `Repository/CastleRepository`, `BuildingDefinitionRepository` | Castle by user id; definition by code. |
-| `Service/CastleService` | `createStarterCastle`, `getCastle`, `buildHousing`. Uses `TransactionTemplate` so a purchase (check slot, check balance, spend, place) is one transaction. |
+| `Service/BuildRules` | Limits, the second-housing rule and the 2nd quarry/lumber price. |
+| `Service/CastleService` | `createStarterCastle`, `getCastle`, `build`. Uses `TransactionTemplate` so a purchase (check slot, check balance, spend, place) is one transaction. |
 | `Controller/CastleController` | The two endpoints. |
+| `Dto/BuildRequest` | Body of `POST /build`. |
 | `Dto/CastleResponse` | Response records (slots, cost, buildings, balances). |
 
 ## Changed

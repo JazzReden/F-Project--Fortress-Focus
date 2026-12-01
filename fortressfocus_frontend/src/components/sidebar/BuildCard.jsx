@@ -1,11 +1,11 @@
 import React from 'react';
 
-/** Compact build menu card: name on the left, short description on the right. */
-export default function BuildCard({ building }) {
+/** Compact card for a placed building: name on the left, short description on the right. Click selects its tile. */
+export default function BuildCard({ building, onSelect }) {
   return (
-    <div className="build-card">
+    <button type="button" className="build-card" onClick={onSelect}>
       <span className="build-card__name">{building.name}</span>
       <span className="build-card__summary">{building.summary}</span>
-    </div>
+    </button>
   );
 }

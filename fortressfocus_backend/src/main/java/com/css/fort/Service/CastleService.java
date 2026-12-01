@@ -5,6 +5,7 @@ import com.css.fort.Dto.CastleResponse;
 import com.css.fort.Entity.BuildCost;
 import com.css.fort.Entity.BuildingDefinition;
 import com.css.fort.Entity.CastleBase;
+import com.css.fort.Entity.CastleSlot;
 import com.css.fort.Entity.User;
 import com.css.fort.Exception.ApiException;
 import com.css.fort.Repository.BuildingDefinitionRepository;
@@ -15,6 +16,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
+
+import java.util.Comparator;
+import java.util.List;
 
 /**
  * Loads a player's castle and applies purchases. All balance changes and placements for one
@@ -51,26 +55,47 @@ public class CastleService {
     }
 
     /**
-     * Builds the second Housing: checks there is a free housing slot, charges the player
-     * (coins, stone, wood) and places the building, all in one transaction.
-     * 409 when it is already built or the player cannot afford it.
+     * Builds a catalog building in an empty slot: checks the slot and the rules (limits, second
+     * housing), charges the player and places the building, all in one transaction.
+     * 400 for an unknown slot or building, 409 for a rule or balance problem.
      */
-    public CastleResponse buildHousing(Long userId) {
+    public CastleResponse build(Long userId, String slotId, String code) {
         ensureCastle(userId);
+        CastleSlot slot;
+        try {
+            slot = CastleSlot.fromId(slotId);
+        } catch (IllegalArgumentException e) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Unknown castle slot.");
+        }
+        BuildingDefinition definition = definitions.findByCode(code == null ? "" : code.trim().toLowerCase())
+                .filter(d -> !CastleBase.KEEP_CODE.equals(d.getCode()))
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Unknown building."));
+        if (definition.getCategory() != slot.getCategory()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, definition.getName() + " cannot be built in that slot.");
+        }
+
         try {
             return tx.execute(status -> {
                 CastleBase castle = loadCastle(userId);
-                if (!castle.canBuildHousing()) {
-                    throw new ApiException(HttpStatus.CONFLICT, "Both housing slots are already built.");
+                if (!castle.isSlotEmpty(slot)) {
+                    throw new ApiException(HttpStatus.CONFLICT, "That slot is already built.");
                 }
-                BuildingDefinition housing = definition(CastleBase.HOUSING_CODE);
-                BuildCost cost = housing.getCost();
+                int built = count(castle, definition.getCode());
+                String blocked = BuildRules.blockedReason(definition.getCode(), built, count(castle, CastleBase.HOUSING_CODE));
+                if (blocked != null) {
+                    throw new ApiException(HttpStatus.CONFLICT, blocked);
+                }
+                BuildCost cost = BuildRules.nextCost(definition, built);
                 var materials = castle.getUser().getMaterials();
                 if (!materials.canAffordBuilding(cost)) {
-                    throw new ApiException(HttpStatus.CONFLICT, "You do not have enough materials to build Housing.");
+                    throw new ApiException(HttpStatus.CONFLICT, "You do not have enough materials to build " + definition.getName() + ".");
                 }
                 materials.spendBuildCost(cost);
-                castle.buildHousing(housing);
+                if (CastleBase.HOUSING_CODE.equals(definition.getCode())) {
+                    castle.buildHousing(definition);
+                } else {
+                    castle.placeBuilding(definition, slot);
+                }
                 castles.flush(); // surface a version or unique-slot conflict here, not after returning
                 return view(userId);
             });
@@ -100,7 +125,28 @@ public class CastleService {
 
     private CastleResponse view(Long userId) {
         CastleBase castle = loadCastle(userId);
-        return CastleResponse.from(castle, castle.getUser().getMaterials(), definition(CastleBase.HOUSING_CODE).getCost());
+        return CastleResponse.from(castle, castle.getUser().getMaterials(), options(castle));
+    }
+
+    /** Everything the player can build, with the price of the next copy and why it may be blocked. */
+    private List<CastleResponse.BuildOptionResponse> options(CastleBase castle) {
+        int housing = count(castle, CastleBase.HOUSING_CODE);
+        return definitions.findAll().stream()
+                .filter(d -> !CastleBase.KEEP_CODE.equals(d.getCode()))
+                .sorted(Comparator.comparing(BuildingDefinition::getDefinitionId))
+                .map(d -> {
+                    int built = count(castle, d.getCode());
+                    return new CastleResponse.BuildOptionResponse(
+                            d.getCode(), d.getName(), d.getCategory().getId(), d.getSummary(),
+                            CastleResponse.CostResponse.from(BuildRules.nextCost(d, built)), built,
+                            BuildRules.blockedReason(d.getCode(), built, housing));
+                })
+                .toList();
+    }
+
+    /** How many buildings with this catalog code the castle has. */
+    private static int count(CastleBase castle, String code) {
+        return (int) castle.getBuildings().stream().filter(b -> b.getDefinition().getCode().equals(code)).count();
     }
 
     private CastleBase loadCastle(Long userId) {

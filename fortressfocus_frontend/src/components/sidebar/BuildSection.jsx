@@ -1,13 +1,12 @@
 import React from 'react';
 import { useGame } from '../../context/GameContext';
-import { getBuildingsByCategory } from '../../data/gameData';
 import Icon from '../layout/Icon';
 import BuildCard from './BuildCard';
 
-/** One build menu section: a clickable category title plus its unlocked building cards. */
+/** One build menu section: a clickable category title plus the buildings you have placed in it. */
 export default function BuildSection({ category }) {
-  const { dispatch } = useGame();
-  const buildings = getBuildingsByCategory(category.id).filter((b) => !b.locked);
+  const { state, dispatch } = useGame();
+  const placed = state.castle.slots.filter((s) => s.building && s.building.category === category.id);
 
   return (
     <section className="build-section">
@@ -20,8 +19,9 @@ export default function BuildSection({ category }) {
         <Icon name="chevron" size={8} />
       </button>
 
-      {buildings.map((building) => (
-        <BuildCard key={building.id} building={building} />
+      {placed.length === 0 && <p className="sidebar__note">Nothing built yet. Click an empty tile to build.</p>}
+      {placed.map((slot) => (
+        <BuildCard key={slot.id} building={slot.building} onSelect={() => dispatch({ type: 'SELECT_SLOT', slotId: slot.id })} />
       ))}
     </section>
   );

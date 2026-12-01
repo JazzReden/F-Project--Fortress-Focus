@@ -38,21 +38,10 @@ function AppShell() {
     </div>
   );
 }
-  /*Skip Login*/
-// Dev only: set VITE_SKIP_LOGIN=true in .env.local to go straight to the castle.
-  const SKIP_LOGIN = import.meta.env?.VITE_SKIP_LOGIN === 'true';
 
 /** Shows a loading note, the login/register pages, or the app, depending on sign-in status. */
 function AuthGate() {
   const { status } = useAuth();
-
-  if (SKIP_LOGIN) {
-    return (
-        <GameProvider>
-          <AppShell />
-        </GameProvider>
-    );
-  }
 
   if (status === 'checking') return <div className="auth-loading">Checking your session...</div>;
   if (status === 'anonymous') return <AuthPage />;
@@ -75,13 +64,3 @@ export default function App() {
     </ThemeProvider>
   );
 }
-
-/*
-Auth logim register
-<ThemeProvider>
-      <AuthProvider>
-        <AuthGate />
-      </AuthProvider>
-    </ThemeProvider>
-
- */

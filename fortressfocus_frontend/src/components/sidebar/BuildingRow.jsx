@@ -1,22 +1,15 @@
 import React from 'react';
-import Icon from '../layout/Icon';
-import CostList from './CostList';
 
-/** Category view row: name and stat, cost list, and an Upgrade/Unlock button (not wired yet). */
-export default function BuildingRow({ building }) {
+/** Category view row for a placed building: name, level and HP. Click selects its tile. */
+export default function BuildingRow({ building, onSelect }) {
   return (
-    <div className={`building-row ${building.locked ? 'building-row--locked' : ''}`}>
+    <button type="button" className="building-row" onClick={onSelect}>
       <div className="building-row__info">
         <span className="building-row__name">{building.name}</span>
-        <span className="building-row__stat">{building.stat}</span>
+        <span className="building-row__stat">
+          Level {building.level} &middot; HP {building.hp}/{building.maxHp}
+        </span>
       </div>
-
-      <CostList cost={building.cost} />
-
-      <button type="button" className="action-button">
-        <Icon name={building.locked ? 'lock' : 'upgrade'} size={12} />
-        <span>{building.locked ? 'Unlock' : 'Upgrade'}</span>
-      </button>
-    </div>
+    </button>
   );
 }

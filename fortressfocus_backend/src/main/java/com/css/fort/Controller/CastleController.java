@@ -1,10 +1,13 @@
 package com.css.fort.Controller;
 
+import com.css.fort.Dto.BuildRequest;
 import com.css.fort.Dto.CastleResponse;
+import jakarta.validation.Valid;
 import com.css.fort.Service.CastleService;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -25,9 +28,9 @@ public class CastleController {
         return castleService.getCastle((Long) authentication.getPrincipal());
     }
 
-    /** Builds the second Housing and returns the updated castle and balances. */
-    @PostMapping("/housing")
-    public CastleResponse buildHousing(Authentication authentication) {
-        return castleService.buildHousing((Long) authentication.getPrincipal());
+    /** Builds {code} in {slotId}; returns the updated castle, options and balances. */
+    @PostMapping("/build")
+    public CastleResponse build(Authentication authentication, @Valid @RequestBody BuildRequest request) {
+        return castleService.build((Long) authentication.getPrincipal(), request.slotId(), request.code());
     }
 }

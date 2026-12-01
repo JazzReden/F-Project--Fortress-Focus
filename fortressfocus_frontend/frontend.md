@@ -275,16 +275,19 @@ Until the endpoints exist, copy `.env.example` to `.env.local` and set `VITE_MOC
 
 ## 12. Castle connected to the account
 
-The grid is no longer drawn from `CASTLE_SLOTS`. It comes from `GET /api/castle` for the signed-in account.
+The grid, the sidebar and the costs all come from `GET /api/castle` for the signed-in account. `gameData.js` keeps only nav items, categories and cost labels.
 
 | File | Responsibility |
 |---|---|
-| `api/castleApi.js` | `fetchCastle()` and `buildHousing()`; in mock mode (`VITE_MOCK_AUTH=true`) they use an in-memory castle with the same rules. |
-| `context/GameContext.jsx` | New state `castle`, `castleStatus`, `castleError`, `building`; effect loads the castle on mount; `buildHousing()` and `loadCastle()` come from `useGame()`. |
-| `context/AuthContext.jsx` | New `updateMaterials()` so balances from the backend refresh `user` (the header). |
-| `components/castle/CastleGrid.jsx` | Renders `castle.slots`; loading and error ("Try again") states. |
-| `components/castle/BuildingTile.jsx` | Placed building = name. Empty housing slot = dashed "+" tile (clickable). Other empty slots are inert placeholders. |
-| `components/sidebar/BuildSlotPanel.jsx` | Shown when an empty housing tile is selected: cost, "you have N", Build and Cancel. Build is disabled when you cannot afford it or while a request is running. |
-| `components/sidebar/Sidebar.jsx` | Shows `BuildSlotPanel` before the build menu when such a tile is selected. |
+| `api/castleApi.js` | `fetchCastle()` and `buildBuilding(slotId, code)`; mock mode (`VITE_MOCK_AUTH=true`) mirrors the backend rules and prices. |
+| `context/GameContext.jsx` | State `castle`, `castleStatus`, `castleError`, `building`; loads the castle on mount; `build(slotId, code)` and `loadCastle()` from `useGame()`. |
+| `context/AuthContext.jsx` | `updateMaterials()` refreshes balances (header) after loading or building. |
+| `components/castle/CastleGrid.jsx` | Renders `castle.slots`; loading and "Try again" states. |
+| `components/castle/BuildingTile.jsx` | Placed building = name. Any empty slot = dashed "+" tile. |
+| `components/sidebar/Sidebar.jsx` | Picks the panel: empty tile -> `BuildSlotPanel`; placed tile -> `BuildingPanel`; otherwise menu or category view. |
+| `components/sidebar/BuildSlotPanel.jsx` | Options that fit the slot's category: cost vs your balance, Build button, blocked reasons ("Build your second Housing first.", "Already built.", "Not enough materials"). |
+| `components/sidebar/BuildingPanel.jsx` | Study Hall: your knowledge + **Study** (goes to Study Timer). Brewery: **Start brewing** (goes to Brewery). Others: info. |
+| `components/sidebar/BuildMenu.jsx`, `BuildSection.jsx`, `BuildCard.jsx` | Default menu lists ONLY buildings you have placed (Castle, Defense, Resource, Special). Clicking one selects its tile. |
+| `components/sidebar/CategoryView.jsx`, `BuildingRow.jsx` | One category's placed buildings. |
 
-The static build menu (`gameData.js` catalog) is still placeholder data. `CASTLE_SLOTS` is now unused and can be deleted.
+All header pages (Study Timer, Brewery, Defense, Levels) stay "Coming soon" placeholders. `CostList.jsx` and the static catalog were removed.
