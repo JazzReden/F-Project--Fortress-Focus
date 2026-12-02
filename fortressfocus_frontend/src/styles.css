@@ -585,3 +585,16 @@ button.build-card:hover, button.building-row:hover { border-color: var(--text-mu
 .build-panel__upgrade { display: flex; flex-direction: column; gap: 10px; padding-top: 6px; }
 .tile__level { font-size: 10px; color: var(--accent); letter-spacing: 0.04em; }
 .tile { position: relative; }
+
+/* Signed-in account greeting */
+.welcome {
+  font-size: 0.85rem;
+  color: var(--text-muted, inherit);
+  white-space: nowrap;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.welcome strong { color: var(--text, inherit); font-weight: 700; }
+@media (max-width: 1100px) { .welcome { max-width: 140px; } }
+@media (max-width: 700px) { .welcome { display: none; } }

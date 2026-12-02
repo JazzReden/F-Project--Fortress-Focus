@@ -34,6 +34,11 @@ export default function Header() {
 
       <div className="header__spacer" />
 
+      {user && (
+        <span className="welcome" title={user.email}>
+          Welcome, <strong>{user.username}</strong>!
+        </span>
+      )}
       {user && <ResourceBar />}
       <KnowledgeCount count={user ? user.knowledge : state.knowledge} />
       <ThemeToggle />

@@ -346,3 +346,7 @@ Mock mode (`VITE_MOCK_AUTH=true`) runs the same production, caps, limits and sto
 | `BuildCard`, `BuildingRow`, `StoredBuildingPanel`, `BuildSlotPanel` | Show the dps label (and level) where it fits. |
 
 Everything shown (stats, next level, cost) comes from the backend response (`level, maxLevel, statLabel, upgradeCost, next`), so changing a number in the backend needs no frontend change.
+
+## 16. Register confirm password and welcome display
+- `RegisterForm` has a "Confirm password" field; `validateRegister` requires it and checks it equals Password ("Passwords do not match."). Password rules unchanged (min 8, max 128, no case rules). `confirmPassword` is frontend-only and is not sent to the API.
+- `Header` shows "Welcome, <username>!" (`.welcome`) for the signed-in user (email as tooltip). It truncates on medium widths and is hidden under 700px. In mock mode, login always shows "Adventurer".

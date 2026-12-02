@@ -11,7 +11,7 @@ const FIELDS = ['username', 'email', 'password'];
 /** Register form. "Display name" is saved as the unique `username`. Signs in after success. */
 export default function RegisterForm({ onSwitch }) {
   const { register } = useAuth();
-  const [values, setValues] = useState({ username: '', email: '', password: '' });
+  const [values, setValues] = useState({ username: '', email: '', password: '', confirmPassword: '' });
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -96,6 +96,16 @@ export default function RegisterForm({ onSwitch }) {
           value={values.password}
           onChange={handleChange('password')}
           error={errors.password}
+        />
+        <TextField
+          label="Confirm password"
+          type="password"
+          name="confirmPassword"
+          autoComplete="new-password"
+          placeholder="••••••••••"
+          value={values.confirmPassword}
+          onChange={handleChange('confirmPassword')}
+          error={errors.confirmPassword}
         />
 
         {formError && (

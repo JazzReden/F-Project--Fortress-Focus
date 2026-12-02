@@ -43,7 +43,7 @@ export function validateLogin({ email, password }) {
 }
 
 /** Validates the register form. Returns { field: message } for each problem (empty if valid). */
-export function validateRegister({ username, email, password }) {
+export function validateRegister({ username, email, password, confirmPassword }) {
   const errors = {};
   const usernameError = validateUsername(username);
   const emailError = validateEmail(email);
@@ -51,5 +51,7 @@ export function validateRegister({ username, email, password }) {
   if (usernameError) errors.username = usernameError;
   if (emailError) errors.email = emailError;
   if (passwordError) errors.password = passwordError;
+  if (!confirmPassword) errors.confirmPassword = 'Confirm your password.';
+  else if (confirmPassword !== password) errors.confirmPassword = 'Passwords do not match.';
   return errors;
 }
