@@ -16,12 +16,13 @@ function mapUser(raw) {
     stone: m.stone ?? 0,
     wood: m.wood ?? 0,
     knowledge: m.knowledge ?? 0,
+    xp: raw.xp ?? 0,
   };
 }
 
 /** Demo user used only in mock mode. */
 function mockUser(email, username = 'Adventurer') {
-  return { id: 0, username, email, coins: 500, diamonds: 50, stone: 200, wood: 200, knowledge: 128 };
+  return { id: 0, username, email, coins: 500, diamonds: 50, stone: 200, wood: 200, knowledge: 128, xp: 0 };
 }
 
 /** Creates an account and returns the new user. Does not sign in. */
