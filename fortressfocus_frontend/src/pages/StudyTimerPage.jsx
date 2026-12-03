@@ -1,7 +1,6 @@
 import React from 'react';
-import PlaceholderPage from './PlaceholderPage';
+import StudyTimerPage from '../features/study-timer/StudyTimerPage';
 
-/** Study Timer page (placeholder until it is designed). */
-export default function StudyTimerPage() {
-  return <PlaceholderPage title="Study Timer" />;
+export default function StudyTimerRoutePage() {
+  return <StudyTimerPage />;
 }
