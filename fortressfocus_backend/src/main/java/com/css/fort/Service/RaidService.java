@@ -26,9 +26,12 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 /**
@@ -57,10 +60,19 @@ public class RaidService {
         this.castles = castles;
     }
 
-    /** Every stage in order, with the player's progress, their gear, balances and total XP. */
-    @Transactional(readOnly = true)
+    /**
+     * Every stage in order, with the player's progress, their active castle defense, and balances.
+     * Any in-progress raid whose duration has already elapsed is automatically settled and paid out.
+     */
+    @Transactional
     public RaidResponse list(Long userId) {
-        return view(userId, null);
+        try {
+            User user = requireUser(userId);
+            RewardResponse settled = settleExpiredRaid(user);
+            return view(userId, settled);
+        } catch (ObjectOptimisticLockingFailureException | DataIntegrityViolationException e) {
+            throw new ApiException(HttpStatus.CONFLICT, "Your account changed. Please try again.");
+        }
     }
 
     /**
@@ -72,6 +84,7 @@ public class RaidService {
     public RaidResponse start(Long userId, String code) {
         try {
             User user = requireUser(userId);
+            settleExpiredRaid(user);
             RaidDefinition raid = requireRaid(code);
             List<RaidDefinition> all = definitions.findAllByOrderBySequenceAsc();
             Map<String, RaidProgress> byCode = progressByCode(userId);
@@ -111,16 +124,24 @@ public class RaidService {
     /**
      * Finishes the raid in progress: it must be this exact raid, and it must have run for at
      * least its duration. Pays Coins only, marks the stage cleared (unlocking the next one)
-     * and ends the attempt. 409 when it is not running, or has not run long enough.
+     * and ends the attempt. Idempotent if the raid was just auto-settled seconds earlier.
      */
     @Transactional
     public RaidResponse finish(Long userId, String code) {
         try {
             User user = requireUser(userId);
             RaidDefinition raid = requireRaid(code);
-            RaidProgress progress = progresses.findByUserUserIdAndRaidDefinitionCode(userId, raid.getCode())
-                    .filter(RaidProgress::isInProgress)
-                    .orElseThrow(() -> new ApiException(HttpStatus.CONFLICT, raid.getName() + " is not in progress."));
+            Optional<RaidProgress> maybeProgress = progresses.findByUserUserIdAndRaidDefinitionCode(userId, raid.getCode());
+            RaidProgress progress = maybeProgress.orElseThrow(
+                    () -> new ApiException(HttpStatus.CONFLICT, raid.getName() + " is not in progress."));
+
+            if (!progress.isInProgress()) {
+                if (progress.isCleared() && progress.getLastCompletedAt() != null
+                        && Duration.between(progress.getLastCompletedAt(), Instant.now()).getSeconds() <= 15) {
+                    return view(userId, new RewardResponse(raid.getCode(), raid.getName(), raid.getRewardCoins()));
+                }
+                throw new ApiException(HttpStatus.CONFLICT, raid.getName() + " is not in progress.");
+            }
 
             long elapsed = progress.secondsElapsed();
             int requiredDuration = progress.requiredDurationSeconds(raid);
@@ -128,14 +149,7 @@ public class RaidService {
                 throw new ApiException(HttpStatus.CONFLICT, "The raid is still running.");
             }
 
-            Materials materials = user.getMaterials();
-            if (raid.getRewardCoins() > 0) {
-                materials.addCoins(raid.getRewardCoins());
-            }
-            progress.clear(elapsed);
-            progresses.flush();
-
-            RewardResponse reward = new RewardResponse(raid.getCode(), raid.getName(), raid.getRewardCoins());
+            RewardResponse reward = clearAndPay(user, progress, elapsed);
             return view(userId, reward);
         } catch (ObjectOptimisticLockingFailureException | DataIntegrityViolationException e) {
             throw new ApiException(HttpStatus.CONFLICT, "Your account changed. Please try again.");
@@ -154,6 +168,29 @@ public class RaidService {
     }
 
     // ----- Internal helpers -----
+
+    /** If the player's running raid has finished its timer, complete it and pay Coins immediately. */
+    private RewardResponse settleExpiredRaid(User user) {
+        Optional<RaidProgress> running = progresses.findByUserUserIdAndInProgressTrue(user.getUserId());
+        if (running.isEmpty()) return null;
+        RaidProgress progress = running.get();
+        RaidDefinition raid = progress.getRaidDefinition();
+        long elapsed = progress.secondsElapsed();
+        int required = progress.requiredDurationSeconds(raid);
+        if (elapsed < required) return null;
+        return clearAndPay(user, progress, elapsed);
+    }
+
+    private RewardResponse clearAndPay(User user, RaidProgress progress, long elapsed) {
+        RaidDefinition raid = progress.getRaidDefinition();
+        Materials materials = user.getMaterials();
+        if (raid.getRewardCoins() > 0) {
+            materials.addCoins(raid.getRewardCoins());
+        }
+        progress.clear(elapsed);
+        progresses.flush();
+        return new RewardResponse(raid.getCode(), raid.getName(), raid.getRewardCoins());
+    }
 
     private RaidResponse view(Long userId, RewardResponse lastReward) {
         User user = requireUser(userId);

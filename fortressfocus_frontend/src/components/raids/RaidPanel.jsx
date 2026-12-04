@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import Icon from '../layout/Icon';
 import { StatusRing, Stars } from './Glyphs';
 import { difficultyOf, formatClock } from './raidFlavor';
+import useRaidClock from './useRaidClock';
 
 /** One line of the Requirements card. */
 function Requirement({ label, value, met }) {
@@ -29,23 +30,25 @@ export default function RaidPanel({ raids, stage }) {
   const busy = state.raidBusy;
 
   const running = raids.stages.find((s) => s.inProgress) || null;
+  const { remaining } = useRaidClock(running, state.raidsFetchedAt);
+  const runningClock = running ? formatClock(remaining ?? running.secondsRemaining) : null;
   const previous = raids.stages.find((s) => s.sequence === stage.sequence - 1) || null;
   const owned = (user && user.knowledge) || 0;
   const affordable = owned >= stage.entryKnowledge;
-  const blockedByOther = running && running.code !== stage.code ? `Finish or retreat from ${running.name} first.` : null;
+  const blockedByOther = running && running.code !== stage.code ? `${running.name} is currently running (${runningClock} left).` : null;
 
   let label = stage.cleared ? 'Replay Raid' : 'Start Raid';
   let disabled = busy;
   let onClick = () => beginRaid(stage.code);
   if (stage.inProgress) {
-    label = 'View Raid';
+    label = `Return to Battle (${runningClock})`;
     onClick = showRaidRun;
   } else if (stage.locked) {
     label = 'Locked';
     disabled = true;
   } else if (blockedByOther) {
-    label = 'Raid in progress';
-    disabled = true;
+    label = `Return to ${running.name}`;
+    onClick = showRaidRun;
   } else if (!affordable) {
     label = 'Not enough Knowledge';
     disabled = true;
@@ -56,7 +59,7 @@ export default function RaidPanel({ raids, stage }) {
   const usingWizard = !defense || defense.usingFallbackWizard || structures.length === 0;
   const boosted = !usingWizard && stage.baseDurationSeconds && stage.durationSeconds < stage.baseDurationSeconds;
 
-  const error = state.raidActionError || blockedByOther;
+  const error = state.raidActionError;
 
   return (
     <div className="raid-panel">
@@ -114,6 +117,7 @@ export default function RaidPanel({ raids, stage }) {
       </ul>
 
       <div className="raid-panel__foot">
+        {blockedByOther && <p className="raid-panel__note">{blockedByOther}</p>}
         {error && <p className="build-panel__error">{error}</p>}
         <button type="button" className="btn btn--primary btn--block raid-cta" disabled={disabled} onClick={onClick}>
           {label}
@@ -121,7 +125,7 @@ export default function RaidPanel({ raids, stage }) {
         <p className="raid-panel__note">
           {stage.inProgress
             ? 'This raid is running on the server clock.'
-            : 'The raid runs on the server clock, so you can leave and claim your rewards later.'}
+            : 'The raid runs on the server clock and finishes automatically when time is up.'}
         </p>
       </div>
     </div>

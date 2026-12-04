@@ -69,15 +69,44 @@ function snapshot(lastReward) {
   return structuredClone({ stages, gear: [], materials, xp: 0, defense, lastReward });
 }
 
-/** Loads the stage list, castle defenses, and balances. */
+function settleExpiredMockRaids() {
+  for (const entry of CATALOG) {
+    const [code, name, , , , rewardCoins, baseDurationSeconds] = entry;
+    const p = mockProgress[code];
+    if (!p || !p.inProgress) continue;
+    const required = p.effectiveDuration || baseDurationSeconds;
+    const elapsedSeconds = Math.floor((Date.now() - p.startedAt) / 1000);
+    if (elapsedSeconds >= required) {
+      const materials = getMockMaterials();
+      materials.coins += rewardCoins;
+      mockProgress[code] = {
+        cleared: true,
+        timesCleared: p.timesCleared + 1,
+        inProgress: false,
+        startedAt: null,
+        effectiveDuration: null,
+        lastDurationSeconds: elapsedSeconds,
+        completedAt: Date.now(),
+      };
+      return { raidCode: code, raidName: name, rewardCoins };
+    }
+  }
+  return null;
+}
+
+/** Loads the stage list, castle defenses, and balances. Auto-settles any finished raid. */
 export async function fetchRaids() {
-  if (MOCK) return snapshot(null);
+  if (MOCK) {
+    const settled = settleExpiredMockRaids();
+    return snapshot(settled);
+  }
   return apiRequest('/raids');
 }
 
 /** Starts `code`: checks it is unlocked, nothing else is running, and spends the entry cost. */
 export async function startRaid(code) {
   if (MOCK) {
+    settleExpiredMockRaids();
     const entry = catalogOf(code);
     if (!entry) throw new ApiError(404, 'Unknown raid.');
     const [, name, , , entryKnowledge, , baseDurationSeconds] = entry;
@@ -113,7 +142,12 @@ export async function finishRaid(code) {
     if (!entry) throw new ApiError(404, 'Unknown raid.');
     const [, name, , , , rewardCoins, baseDurationSeconds] = entry;
     const p = progressOf(code);
-    if (!p.inProgress) throw new ApiError(409, `${name} is not in progress.`);
+    if (!p.inProgress) {
+      if (p.cleared && p.completedAt && Date.now() - p.completedAt <= 15000) {
+        return snapshot({ raidCode: code, raidName: name, rewardCoins });
+      }
+      throw new ApiError(409, `${name} is not in progress.`);
+    }
     const required = p.effectiveDuration || baseDurationSeconds;
     const elapsedSeconds = Math.floor((Date.now() - p.startedAt) / 1000);
     if (elapsedSeconds < required) throw new ApiError(409, 'The raid is still running.');
@@ -126,6 +160,7 @@ export async function finishRaid(code) {
       startedAt: null,
       effectiveDuration: null,
       lastDurationSeconds: elapsedSeconds,
+      completedAt: Date.now(),
     };
     return snapshot({ raidCode: code, raidName: name, rewardCoins });
   }

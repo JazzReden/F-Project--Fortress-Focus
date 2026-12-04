@@ -9,8 +9,8 @@ import { clockTime, flavorOf, formatClock } from './raidFlavor';
  * Coin reward shown is what it will pay, and Claim Rewards collects it. After claiming it shows
  * the updated Coin total, and Back to Levels returns to the map.
  */
-export default function RaidComplete({ raids, stage, startedAtMs, claimed, unlockedNext }) {
-  const { state, completeRaid, dismissRaidReward, showRaidMap } = useGame();
+export default function RaidComplete({ raids, stage, startedAtMs, claimed, unlockedNext, autoSaving = false }) {
+  const { state, completeRaid, dismissRaidReward } = useGame();
   const flavor = flavorOf(stage);
   const next = raids.stages.find((s) => s.sequence === stage.sequence + 1) || null;
   const rewardCoins = stage.rewardCoins ?? 0;
@@ -80,7 +80,11 @@ export default function RaidComplete({ raids, stage, startedAtMs, claimed, unloc
         </div>
 
         <p className="raid-complete__note">
-          {claimed ? 'Coins have been added to your castle treasury.' : 'Coins are added to your castle treasury once you claim.'}
+          {claimed
+            ? 'Coins have been added to your castle treasury.'
+            : autoSaving
+              ? 'Recording victory and adding Coins to your castle treasury...'
+              : 'Could not save automatically yet — tap below to retry.'}
         </p>
         {state.raidActionError && <p className="build-panel__error">{state.raidActionError}</p>}
 
@@ -89,19 +93,14 @@ export default function RaidComplete({ raids, stage, startedAtMs, claimed, unloc
             Back to Levels
           </button>
         ) : (
-          <>
-            <button
-              type="button"
-              className="btn btn--primary btn--block raid-cta"
-              disabled={state.raidBusy}
-              onClick={() => completeRaid(stage.code, { startedAtMs, unlockedNext: willUnlock })}
-            >
-              Claim Rewards
-            </button>
-            <button type="button" className="btn btn--block raid-cta raid-cta--ghost" disabled={state.raidBusy} onClick={showRaidMap}>
-              Back to Levels
-            </button>
-          </>
+          <button
+            type="button"
+            className="btn btn--primary btn--block raid-cta"
+            disabled={state.raidBusy || autoSaving}
+            onClick={() => completeRaid(stage.code, { startedAtMs, unlockedNext: willUnlock })}
+          >
+            {state.raidBusy || autoSaving ? 'Saving Victory...' : 'Retry Claim Rewards'}
+          </button>
         )}
       </div>
     </div>

@@ -1,22 +1,26 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 /**
- * Live clock for an in-progress stage. The backend's own figure (secondsRemaining, measured from
- * the time the raid started) is the source of truth and is re-read every time it changes (a fresh
- * load or just starting the raid); between those it ticks a local clock so the screen moves smoothly.
- * Returns { remaining, startedAtMs }: seconds left (never below 0) and when the raid began, or
- * nulls when the stage is not running.
+ * Live clock for an in-progress stage. Anchors the deadline to `fetchedAtMs + stage.secondsRemaining * 1000`
+ * (when the snapshot arrived from the server) so toggling between the Raid Map and Battle screen
+ * never resets elapsed progress.
  */
-export default function useRaidClock(stage) {
+export default function useRaidClock(stage, fetchedAtMs) {
   const inProgress = Boolean(stage && stage.inProgress);
   const baseline = inProgress ? stage.secondsRemaining : null;
+  const deadline = inProgress && fetchedAtMs && baseline !== null
+    ? fetchedAtMs + baseline * 1000
+    : null;
   const [now, setNow] = useState(() => Date.now());
-  const deadline = useMemo(() => (inProgress ? Date.now() + baseline * 1000 : null), [inProgress, baseline]);
 
   useEffect(() => {
     if (!deadline) return undefined;
+    const immediate = setTimeout(() => setNow(Date.now()), 0);
     const timer = setInterval(() => setNow(Date.now()), 250);
-    return () => clearInterval(timer);
+    return () => {
+      clearTimeout(immediate);
+      clearInterval(timer);
+    };
   }, [deadline]);
 
   if (!deadline) return { remaining: null, startedAtMs: null };

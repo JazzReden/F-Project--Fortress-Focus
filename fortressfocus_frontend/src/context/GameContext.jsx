@@ -45,6 +45,7 @@ const initialState = {
   gains: [],
   nextTickAt: null,
   raids: null,
+  raidsFetchedAt: null,
   raidsStatus: 'loading',
   raidsError: '',
   selectedRaidCode: null,
@@ -139,29 +140,51 @@ function gameReducer(state, action) {
       return { ...state, gains: state.gains.slice(1) };
     case 'RAIDS_LOADING':
       return { ...state, raidsStatus: 'loading', raidsError: '' };
-    case 'RAIDS_LOADED':
-      return { ...state, raids: action.raids, raidsStatus: 'ready', raidsError: '' };
+    case 'RAIDS_LOADED': {
+      const settledReward = action.raids.lastReward && state.page === 'levels'
+        ? action.raids.lastReward
+        : null;
+      return {
+        ...state,
+        raids: action.raids,
+        raidsFetchedAt: action.fetchedAt,
+        raidsStatus: 'ready',
+        raidsError: '',
+        raidShowMap: settledReward ? false : state.raidShowMap,
+        raidRewardCode: settledReward ? settledReward.raidCode : state.raidRewardCode,
+      };
+    }
     case 'RAIDS_FAILED':
       return { ...state, raidsStatus: 'error', raidsError: action.message };
     case 'SELECT_RAID':
       return { ...state, selectedRaidCode: action.code, raidActionError: '' };
-    case 'RAID_MAP_SHOWN':
-      return { ...state, raidShowMap: true, raidActionError: '' };
+    case 'RAID_MAP_SHOWN': {
+      const running = state.raids?.stages?.find((s) => s.inProgress);
+      return {
+        ...state,
+        raidShowMap: true,
+        raidActionError: '',
+        selectedRaidCode: running ? running.code : state.selectedRaidCode,
+      };
+    }
     case 'RAID_RUN_SHOWN':
       return { ...state, raidShowMap: false, raidActionError: '' };
     case 'RAID_ACTION_STARTED':
       return { ...state, raidBusy: true, raidActionError: '' };
-    case 'RAID_ACTION_DONE':
-      // A successful finish opens the reward screen; start/retreat just refresh the stage list.
+    case 'RAID_ACTION_DONE': {
+      // A successful finish opens the reward screen when on Levels; background finishes update silently.
+      const reward = action.raids.lastReward && state.page === 'levels' ? action.raids.lastReward : null;
       return {
         ...state,
         raids: action.raids,
+        raidsFetchedAt: action.fetchedAt,
         raidBusy: false,
         raidActionError: '',
-        raidShowMap: false,
-        raidRewardCode: action.raids.lastReward ? action.raids.lastReward.raidCode : state.raidRewardCode,
-        raidRewardMeta: action.raids.lastReward ? action.meta || null : state.raidRewardMeta,
+        raidShowMap: reward ? false : action.raids.lastReward ? state.raidShowMap : false,
+        raidRewardCode: reward ? reward.raidCode : state.raidRewardCode,
+        raidRewardMeta: reward ? action.meta || null : state.raidRewardMeta,
       };
+    }
     case 'RAID_ACTION_FAILED':
       return { ...state, raidBusy: false, raidActionError: action.message };
     case 'RAID_REWARD_DISMISSED':
@@ -264,24 +287,30 @@ export function GameProvider({ children }) {
   /** Places a stored building (empty slot of its category, or swap with `slotId`). */
   const equip = useCallback((storedId, slotId) => run(() => equipBuilding(storedId, slotId), 'BUILD_DONE', 'Could not place the building.'), [run]);
 
-  /** Fetches the stage list (Levels page); called once when that page is first opened. */
-  const loadRaids = useCallback(async () => {
-    dispatch({ type: 'RAIDS_LOADING' });
-    try {
-      const raids = await fetchRaids();
-      dispatch({ type: 'RAIDS_LOADED', raids });
-    } catch (err) {
-      dispatch({ type: 'RAIDS_FAILED', message: err.message || 'Could not load your raids.' });
-    }
-  }, []);
+  /** Fetches the stage list (Levels page); silent refreshes avoid hiding already-loaded UI. */
+  const loadRaids = useCallback(
+    async ({ silent = false } = {}) => {
+      if (!silent) dispatch({ type: 'RAIDS_LOADING' });
+      try {
+        const raids = await fetchRaids();
+        dispatch({ type: 'RAIDS_LOADED', raids, fetchedAt: Date.now() });
+        updateMaterials({ ...raids.materials, xp: raids.xp });
+      } catch (err) {
+        if (!silent) {
+          dispatch({ type: 'RAIDS_FAILED', message: err.message || 'Could not load your raids.' });
+        }
+      }
+    },
+    [updateMaterials]
+  );
 
-  /** Runs one raid action; the backend answers with the full stage list and the new balances/XP. */
+  /** Runs one raid action; the backend answers with the full stage list and new balances. */
   const runRaid = useCallback(
     async (request, failMessage, meta) => {
       dispatch({ type: 'RAID_ACTION_STARTED' });
       try {
         const raids = await request();
-        dispatch({ type: 'RAID_ACTION_DONE', raids, meta });
+        dispatch({ type: 'RAID_ACTION_DONE', raids, fetchedAt: Date.now(), meta });
         updateMaterials({ ...raids.materials, xp: raids.xp });
       } catch (err) {
         dispatch({ type: 'RAID_ACTION_FAILED', message: err.message || failMessage });
@@ -297,7 +326,7 @@ export function GameProvider({ children }) {
   const beginRaid = useCallback((code) => runRaid(() => startRaid(code), 'Could not start the raid.'), [runRaid]);
 
   /**
-   * Pays out Knowledge, XP and gear once the stage has run its full duration. `meta` ({ startedAtMs,
+   * Pays out Coins once the stage has run its full duration. `meta` ({ startedAtMs,
    * unlockedNext }) is kept for the results screen, which can no longer read it from the cleared stage.
    */
   const completeRaid = useCallback((code, meta) => runRaid(() => finishRaid(code), 'Could not finish the raid.', meta), [runRaid]);
@@ -305,14 +334,55 @@ export function GameProvider({ children }) {
   /** Leaves the stage in progress with no reward; the entry cost is not refunded. */
   const retreatRaid = useCallback((code) => runRaid(() => abandonRaid(code), 'Could not retreat.'), [runRaid]);
 
-  /** Leaves a running raid's screen for the map (the raid keeps running). */
+  /** Leaves a running raid's screen for the map (the raid keeps running without resetting). */
   const showRaidMap = useCallback(() => dispatch({ type: 'RAID_MAP_SHOWN' }), []);
 
-  /** Goes back to the running raid's screen. */
-  const showRaidRun = useCallback(() => dispatch({ type: 'RAID_RUN_SHOWN' }), []);
+  /** Goes back to the running raid's screen and silently syncs with the server clock. */
+  const showRaidRun = useCallback(() => {
+    dispatch({ type: 'RAID_RUN_SHOWN' });
+    loadRaids({ silent: true });
+  }, [loadRaids]);
 
-  /** Closes the results screen shown after a successful claim. */
+  /** Closes the results screen shown after completion. */
   const dismissRaidReward = useCallback(() => dispatch({ type: 'RAID_REWARD_DISMISSED' }), []);
+
+  // Auto-complete a running raid the moment its timer expires (even if viewing the Raid Map or another page),
+  // and sync immediately when returning to the browser tab.
+  const autoCompleting = useRef(false);
+  useEffect(() => {
+    const running = state.raids?.stages?.find((s) => s.inProgress);
+    if (!running || !state.raidsFetchedAt) {
+      autoCompleting.current = false;
+      return undefined;
+    }
+
+    const deadlineMs = state.raidsFetchedAt + running.secondsRemaining * 1000;
+    const wait = Math.max(0, deadlineMs - Date.now() + 400);
+    const startedAtMs = deadlineMs - running.durationSeconds * 1000;
+    const nextStage = state.raids.stages.find((s) => s.sequence === running.sequence + 1);
+    const unlockedNext = Boolean(nextStage && nextStage.locked);
+
+    const finishNow = () => {
+      if (autoCompleting.current) return;
+      autoCompleting.current = true;
+      completeRaid(running.code, { startedAtMs, unlockedNext }).finally(() => {
+        autoCompleting.current = false;
+      });
+    };
+
+    const timer = setTimeout(finishNow, wait);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        if (Date.now() >= deadlineMs) finishNow();
+        else loadRaids({ silent: true });
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [state.raids, state.raidsFetchedAt, completeRaid, loadRaids]);
 
   return (
     <GameContext.Provider

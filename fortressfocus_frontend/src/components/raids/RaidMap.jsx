@@ -2,6 +2,8 @@ import React from 'react';
 import { useGame } from '../../context/GameContext';
 import Icon from '../layout/Icon';
 import { CastleMark, CheckMark } from './Glyphs';
+import { formatClock } from './raidFlavor';
+import useRaidClock from './useRaidClock';
 
 const SERPENTINE_10 = [
   { x: 12, y: 84 },
@@ -48,11 +50,13 @@ function discContent(stage, isLast) {
  * beside the map.
  */
 export default function RaidMap({ raids, selectedCode }) {
-  const { selectRaid } = useGame();
+  const { state, selectRaid, showRaidRun } = useGame();
   const { stages, defense, materials } = raids;
   const structures = defense?.structures || [];
   const usingWizard = !defense || defense.usingFallbackWizard || structures.length === 0;
   const clearedCount = stages.filter((s) => s.cleared).length;
+  const running = stages.find((s) => s.inProgress) || null;
+  const { remaining } = useRaidClock(running, state.raidsFetchedAt);
 
   return (
     <div className="raid-map">
@@ -76,6 +80,18 @@ export default function RaidMap({ raids, selectedCode }) {
           </span>
         </div>
       </header>
+
+      {running && (
+        <div className="raid-active-banner">
+          <div>
+            <strong>Raid {running.sequence} · {running.name} in progress</strong>
+            <span>{formatClock(remaining ?? running.secondsRemaining)} remaining</span>
+          </div>
+          <button type="button" className="btn btn--primary" onClick={showRaidRun}>
+            Return to Battle
+          </button>
+        </div>
+      )}
 
       <div className={`raid-map__field ${stages.length > 6 ? 'raid-map__field--dense' : ''}`}>
         <svg className="raid-map__path" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
