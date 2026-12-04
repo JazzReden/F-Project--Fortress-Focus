@@ -1,5 +1,5 @@
 // Handles business rules for listing, adding, renaming, and deleting study subjects.
-package com.css.fort.service;
+package com.css.fort.Service;
 
 import com.css.fort.Exception.ApiException;
 import com.css.fort.entities.StudySubject;

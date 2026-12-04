@@ -1,8 +1,8 @@
 // Exposes REST endpoints for starting, completing, abandoning, and checking daily study sessions.
-package com.css.fort.controller;
+package com.css.fort.Controller;
 
 import com.css.fort.entities.StudySession;
-import com.css.fort.service.StudySessionService;
+import com.css.fort.Service.StudySessionService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;

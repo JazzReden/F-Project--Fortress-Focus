@@ -1,5 +1,5 @@
 // Handles business rules for starting, completing, abandoning, and counting daily study quest sessions.
-package com.css.fort.service;
+package com.css.fort.Service;
 
 import com.css.fort.Entity.User;
 import com.css.fort.Exception.ApiException;

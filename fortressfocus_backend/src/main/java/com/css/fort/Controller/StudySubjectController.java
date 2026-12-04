@@ -1,8 +1,8 @@
 // Exposes REST endpoints for listing, adding, renaming, and deleting study subjects.
-package com.css.fort.controller;
+package com.css.fort.Controller;
 
 import com.css.fort.entities.StudySubject;
-import com.css.fort.service.StudySubjectService;
+import com.css.fort.Service.StudySubjectService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
