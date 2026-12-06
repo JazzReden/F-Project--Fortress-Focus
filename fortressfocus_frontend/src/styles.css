@@ -855,3 +855,21 @@ button.build-card:hover, button.building-row:hover { border-color: var(--text-mu
   .defense-page { padding: 24px 18px; }
   .defense-roster__row { flex-wrap: wrap; }
 }
+
+/* ---------- Brewery page ---------- */
+.brewery-back { align-self: flex-start; }
+.brewery-card {
+  display: flex; gap: 24px; align-items: flex-start; padding: 24px 28px;
+  background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+}
+.brewery-card__icon { width: 96px; height: 96px; object-fit: contain; flex-shrink: 0; }
+.brewery-card__body { display: flex; flex-direction: column; gap: 14px; align-items: flex-start; flex: 1; min-width: 0; max-width: 520px; }
+.brewery-card__text { margin: 0; color: var(--text-muted); line-height: 1.55; }
+.brewery-card__text strong, .brewery-example strong { color: var(--text); }
+.brewery-costs { width: 100%; }
+.brewery-example { margin: 0; color: var(--text-muted); font-size: 13px; }
+.pill--ready { border-color: var(--accent); color: var(--accent); }
+.brew-note { margin: 0; padding: 8px 12px; border: 1px solid var(--accent); border-radius: 8px; color: var(--accent); font-size: 13px; }
+@media (max-width: 700px) {
+  .brewery-card { flex-direction: column; padding: 18px; }
+}

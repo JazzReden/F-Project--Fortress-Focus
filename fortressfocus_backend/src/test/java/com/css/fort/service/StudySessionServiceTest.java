@@ -87,7 +87,7 @@ class StudySessionServiceTest {
 
         ApiException ex = assertThrows(
                 ApiException.class,
-                () -> service.completeSession(10L)
+                () -> service.completeSession(1L, 10L)
         );
         assertTrue(ex.getMessage().contains("not finished yet"));
         verify(sessionRepository, never()).save(any());
@@ -117,7 +117,7 @@ class StudySessionServiceTest {
         when(userRepository.findById(1L)).thenReturn(Optional.of(student));
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        Map<String, Object> result = service.completeSession(20L);
+        Map<String, Object> result = service.completeSession(1L, 20L);
         StudySession completed = (StudySession) result.get("session");
         int updatedBalance = (int) result.get("knowledgeBalance");
 
@@ -126,6 +126,45 @@ class StudySessionServiceTest {
         assertEquals(25, completed.getKnowledgeEarned());
         assertEquals(startingKnowledge + 25, updatedBalance);
         assertEquals(Materials.STARTING_KNOWLEDGE + 25, student.getMaterials().getKnowledge());
+    }
+
+    @Test
+    void completeSession_withBreweryBoost_addsHalfAndUsesItUp() {
+        User student = new User("student", "student@test.com", "hashed");
+        student.activateKnowledgeBoost();
+
+        StudySession activeSession = new StudySession(
+                1L, "Chemistry", 1500, 0, new BigDecimal("1.00"),
+                SessionStatus.ACTIVE, LocalDateTime.now().minusMinutes(26), null);
+        activeSession.setSessionId(40L);
+
+        when(sessionRepository.findById(40L)).thenReturn(Optional.of(activeSession));
+        when(sessionRepository.save(any(StudySession.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userRepository.findById(1L)).thenReturn(Optional.of(student));
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        Map<String, Object> result = service.completeSession(1L, 40L);
+        StudySession completed = (StudySession) result.get("session");
+
+        // 25 minutes = 25 knowledge, +50% = 12.5 -> rounded down to 12, so 37 in total.
+        assertEquals(37, completed.getKnowledgeEarned());
+        assertEquals(true, result.get("boostApplied"));
+        assertEquals(12, result.get("boostBonus"));
+        assertEquals(Materials.STARTING_KNOWLEDGE + 37, student.getMaterials().getKnowledge());
+        assertFalse(student.hasKnowledgeBoost());
+    }
+
+    @Test
+    void completeSession_rejectsAnotherPlayersSession() {
+        StudySession otherPlayers = new StudySession(
+                2L, "Physics", 1500, 0, new BigDecimal("1.00"),
+                SessionStatus.ACTIVE, LocalDateTime.now().minusMinutes(26), null);
+        otherPlayers.setSessionId(50L);
+        when(sessionRepository.findById(50L)).thenReturn(Optional.of(otherPlayers));
+
+        ApiException ex = assertThrows(ApiException.class, () -> service.completeSession(1L, 50L));
+        assertEquals("Study session not found.", ex.getMessage());
+        verify(sessionRepository, never()).save(any());
     }
 
     @Test
@@ -145,7 +184,7 @@ class StudySessionServiceTest {
         when(sessionRepository.findById(30L)).thenReturn(Optional.of(activeSession));
         when(sessionRepository.save(any(StudySession.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        StudySession abandoned = service.abandonSession(30L);
+        StudySession abandoned = service.abandonSession(1L, 30L);
 
         assertEquals(SessionStatus.ABANDONED, abandoned.getStatus());
         assertNotNull(abandoned.getEndTime());

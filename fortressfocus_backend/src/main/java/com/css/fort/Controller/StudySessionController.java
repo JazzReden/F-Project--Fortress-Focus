@@ -5,6 +5,7 @@ import com.css.fort.entities.StudySession;
 import com.css.fort.Service.StudySessionService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
@@ -20,17 +21,16 @@ public class StudySessionController {
     }
 
     public static class StartSessionRequest {
-        // TODO: replace with the logged-in user's id from the token once sign in is merged.
-        public Long userId;
+        // The user id comes from the signed-in session, never from the request.
         public String subject;
         public int durationSeconds;
     }
 
     @PostMapping("/start")
-    public ResponseEntity<StudySession> startSession(@RequestBody StartSessionRequest request) {
-        // TODO: replace with the logged-in user's id from the token once sign in is merged.
+    public ResponseEntity<StudySession> startSession(Authentication authentication,
+                                                     @RequestBody StartSessionRequest request) {
         StudySession started = sessionService.startSession(
-                request.userId,
+                (Long) authentication.getPrincipal(),
                 request.subject,
                 request.durationSeconds
         );
@@ -38,20 +38,17 @@ public class StudySessionController {
     }
 
     @PostMapping("/{id}/complete")
-    public Map<String, Object> completeSession(@PathVariable Long id) {
-        return sessionService.completeSession(id);
+    public Map<String, Object> completeSession(Authentication authentication, @PathVariable Long id) {
+        return sessionService.completeSession((Long) authentication.getPrincipal(), id);
     }
 
     @PostMapping("/{id}/abandon")
-    public StudySession abandonSession(@PathVariable Long id) {
-        return sessionService.abandonSession(id);
+    public StudySession abandonSession(Authentication authentication, @PathVariable Long id) {
+        return sessionService.abandonSession((Long) authentication.getPrincipal(), id);
     }
 
     @GetMapping("/today")
-    public Map<String, Object> getTodayProgress(
-            // TODO: replace with the logged-in user's id from the token once sign in is merged.
-            @RequestParam Long userId
-    ) {
-        return sessionService.getTodayProgress(userId);
+    public Map<String, Object> getTodayProgress(Authentication authentication) {
+        return sessionService.getTodayProgress((Long) authentication.getPrincipal());
     }
 }

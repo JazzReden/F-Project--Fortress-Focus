@@ -41,8 +41,6 @@ users ──1:1── materials                    users.materials_id -> materia
               ├──1:N── building            building.castle_id -> castle_base
               │          │                 unique (castle_id, castle_slot)
               │          └──N:1── building_definition    building.definition_id
-              │
-              └──N:M── building_definition  via castle_unlocked_building (castle_id, definition_id)
 
 building_definition  embeds BuildCost  ->  cost_coins, cost_knowledge, cost_stones, cost_woods
 ```
@@ -53,7 +51,6 @@ building_definition  embeds BuildCost  ->  cost_coins, cost_knowledge, cost_ston
 | `CastleBase` 1:1 `User` | `castle_base.user_id` (unique) | LAZY, no cascade | One castle per user. `User` has no field pointing back, so deleting a user does not delete the castle (delete the castle first). |
 | `CastleBase` 1:N `Building` | `building.castle_id` | Cascade ALL, orphan removal | Which building sits in which slot. An empty slot has no row. |
 | `Building` N:1 `BuildingDefinition` | `building.definition_id` | EAGER | What kind of building it is (name, category, cost). Level and HP are per placed building. |
-| `CastleBase` N:M `BuildingDefinition` | join table `castle_unlocked_building` | not cascaded | Locked buildings the player has unlocked. Buildings with `unlockedByDefault` need no row. |
 
 Other things the entities do:
 - **Catalog vs placed:** `BuildingDefinition` is shared by all players (one row per catalog entry, `code` such as `wizard-tower`). `Building` is one player's placed copy.
@@ -213,7 +210,7 @@ In the response, a placed building now has `level, maxLevel, hp, maxHp, statLabe
 
 Production and storage use each building's level: a level 3 Quarry adds 20 stone per minute and 500 storage. Upgrading pays out the production earned so far at the old rate first.
 
-## Removed: castle_unlocked_building
+## Removed: castle_unlocked_building (dropped automatically)
 The unlock feature was never used, so the `castle_unlocked_building` join table mapping, `CastleBase.isUnlocked/unlock` and the "locked" check in `placeBuilding` are gone. Hibernate never drops tables, so remove the old table once by hand:
 ```sql
 DROP TABLE IF EXISTS castle_unlocked_building;
@@ -370,3 +367,22 @@ Edit `RaidCatalogSeeder` and restart to change a stage's numbers.
 ## Clean start
 `raid_progress` and `user_gear` are new tables; `ddl-auto=update` creates them, no manual SQL
 needed. If you already dropped the schema for an earlier change, nothing extra to do here.
+
+
+## Brewery and the knowledge boost
+
+Sacrifice wood and stone to brew a tonic; the next completed study quest earns 50% more knowledge.
+
+- **Storage:** `users.knowledge_boost` (boolean, default false). `User.hasKnowledgeBoost / activateKnowledgeBoost / consumeKnowledgeBoost`. Hibernate adds the column on the next start (`ddl-auto=update`); existing users get `false`.
+- **Endpoints** (`BreweryController`, user from the session):
+  - `GET /api/brewery` returns `{ boostActive, boostPercent, woodCost, stoneCost, materials }`.
+  - `POST /api/brewery/brew` pays the cost, sets the flag, returns the same shape. `409` if a tonic is already waiting or wood/stone is short.
+- **Numbers** (constants in `BreweryService`): cost 50 wood + 50 stone, boost 50%. One tonic at a time, so materials are never wasted.
+- **Rule:** base reward stays 1 knowledge per completed minute. With the tonic: `base + (base * 50) / 100` using integer division, so it is always a whole number rounded down (25 -> 37, 5 -> 7, 1 -> 1). Applied in `StudySessionService.completeSession`, then the flag is reset. Giving up a quest keeps the tonic. A quest that earns 0 keeps it too.
+- **Study responses:** `POST /api/sessions/{id}/complete` also returns `boostApplied` and `boostBonus`; `GET /api/sessions/today` also returns `boostActive`.
+
+### Study endpoints now use the signed-in user
+`/api/sessions/*` and `/api/subjects/*` no longer take a `userId` from the request (it was hard-coded to 1 in the frontend). The id comes from the session like every other controller, and `complete`/`abandon` answer `404` for a session that belongs to someone else. `StudySessionService.completeSession/abandonSession` now take `(userId, sessionId)`.
+
+### Old table cleanup
+`Config/LegacyTableCleanup` runs `DROP TABLE IF EXISTS castle_unlocked_building` at startup. It does nothing once the table is gone, so you can delete the class later. Manual equivalent: `DROP TABLE IF EXISTS castle_unlocked_building;`

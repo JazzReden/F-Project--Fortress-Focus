@@ -1,6 +1,7 @@
 // Owns all Study Timer state, API calls, countdown logic, and handlers, and renders Setup, Active Quest, or Quest Complete.
 import React, { useEffect, useState } from 'react';
 import './studyTimer.css';
+import { useAuth } from '../../context/AuthContext';
 import {
   DAILY_QUEST_LIMIT,
   DEFAULT_MINUTES,
@@ -18,6 +19,7 @@ import {
   renameSubject,
   startQuestSession,
 } from './api/studyApi';
+import { BOOST_PERCENT } from '../../api/breweryApi';
 import Header from './Header/Header';
 import MainContent from './MainContent/MainContent';
 import QuestLength from './QuestControl/QuestLength/QuestLength';
@@ -27,6 +29,7 @@ import ActiveQuest from './ActiveQuest/ActiveQuest';
 import QuestComplete from './QuestComplete/QuestComplete';
 
 export default function StudyTimerPage() {
+  const { updateMaterials } = useAuth(); // keeps the header's knowledge in step with this page
   // Screen state: "setup" | "active" | "complete"
   const [screen, setScreen] = useState('setup');
 
@@ -47,6 +50,8 @@ export default function StudyTimerPage() {
   const [knowledge, setKnowledge] = useState(0);
   const [streak] = useState(0);
   const [earnedKnowledge, setEarnedKnowledge] = useState(0);
+  const [boostActive, setBoostActive] = useState(false); // a Brewery tonic is waiting for the next quest
+  const [boostBonus, setBoostBonus] = useState(0); // knowledge the tonic added to the quest just finished
   const [isBusy, setIsBusy] = useState(false);
 
   const selectedSubject = subjects.find((s) => s.id === selectedSubjectId) || null;
@@ -67,6 +72,8 @@ export default function StudyTimerPage() {
         setCompletedToday(today.completedToday ?? 0);
         setDailyLimit(today.dailyLimit ?? DAILY_QUEST_LIMIT);
         setKnowledge(today.knowledgeBalance ?? 0);
+        setBoostActive(Boolean(today.boostActive));
+        if (today.knowledgeBalance !== undefined) updateMaterials({ knowledge: today.knowledgeBalance });
         setSubjectError('');
       } catch (err) {
         if (!ignore) {
@@ -111,6 +118,9 @@ export default function StudyTimerPage() {
         if (ignore) return;
         setEarnedKnowledge(result.session?.knowledgeEarned ?? minutes);
         setKnowledge(result.knowledgeBalance ?? knowledge);
+        if (result.knowledgeBalance !== undefined) updateMaterials({ knowledge: result.knowledgeBalance });
+        setBoostBonus(result.boostBonus ?? 0);
+        if (result.boostApplied) setBoostActive(false);
         setActiveSessionId(null);
         setQuestError('');
         setIsBusy(false);
@@ -133,7 +143,7 @@ export default function StudyTimerPage() {
       ignore = true;
       if (retryTimer) clearTimeout(retryTimer);
     };
-  }, [screen, secondsLeft, activeSessionId, minutes, knowledge]);
+  }, [screen, secondsLeft, activeSessionId, minutes, knowledge, updateMaterials]);
 
   async function handleAddSubject(rawName) {
     const trimmed = rawName.trim();
@@ -280,12 +290,14 @@ export default function StudyTimerPage() {
 
   async function handleClaimReward() {
     setEarnedKnowledge(0);
+    setBoostBonus(0);
     setScreen('setup');
     try {
       const today = await fetchTodayProgress();
       setCompletedToday(today.completedToday ?? 0);
       setDailyLimit(today.dailyLimit ?? DAILY_QUEST_LIMIT);
       setKnowledge(today.knowledgeBalance ?? knowledge);
+      setBoostActive(Boolean(today.boostActive));
     } catch {
       setCompletedToday((prev) => prev + 1);
     }
@@ -318,6 +330,11 @@ export default function StudyTimerPage() {
               onIncrease={handleIncreaseMinutes}
               disabled={isBusy}
             />
+            {boostActive && (
+              <p className="st-boost" role="status">
+                Tonic ready: +{BOOST_PERCENT}% knowledge on your next completed quest.
+              </p>
+            )}
             <BeginQuest onBegin={handleBeginQuest} questError={questError} disabled={isBusy} />
             <Progress completedToday={completedToday} dailyLimit={dailyLimit} />
           </section>
@@ -347,6 +364,7 @@ export default function StudyTimerPage() {
           <QuestComplete
             subjectName={selectedSubject ? selectedSubject.name : 'Study Quest'}
             earnedKnowledge={earnedKnowledge}
+            boostBonus={boostBonus}
             onClaimReward={handleClaimReward}
           />
         </main>

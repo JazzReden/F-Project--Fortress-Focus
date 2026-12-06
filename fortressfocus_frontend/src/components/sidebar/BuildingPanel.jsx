@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import BuildingIcon from '../castle/BuildingIcon';
 import { useGame } from '../../context/GameContext';
 import BackButton from './BackButton';
 import CostRows, { canAfford } from './CostRows';
 import Icon from '../layout/Icon';
 import { useAuth } from '../../context/AuthContext';
+import { BOOST_PERCENT, fetchBrewery } from '../../api/breweryApi';
 
 /** One stat line. With `next`, it shows the change an upgrade would make: "10 dps -> 12 dps". */
 function Fact({ label, value, next }) {
@@ -19,11 +20,34 @@ function Fact({ label, value, next }) {
   );
 }
 
+/** Brewery line for the sidebar: is a tonic waiting for the next study quest? Hidden if it cannot be loaded. */
+function BreweryStatus() {
+  const [active, setActive] = useState(null);
+  useEffect(() => {
+    let cancelled = false;
+    fetchBrewery()
+      .then((data) => {
+        if (!cancelled) setActive(data.boostActive);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  if (active === null) return null;
+  return (
+    <div className="build-panel__cost">
+      <span className="build-panel__label">Tonic</span>
+      <span>{active ? `Ready (+${BOOST_PERCENT}% next quest)` : 'None brewed'}</span>
+    </div>
+  );
+}
+
 /**
  * Sidebar panel for a placed building: level, HP, damage (defense) or output and storage (resource),
  * an Upgrade section with the next level's stats and cost, and the Unequip button.
- * The Study Hall shows your knowledge and a Study button, the Brewery a Start brewing button;
- * both open their (coming soon) header pages. Core and special buildings stay at level 1.
+ * The Study Hall shows your knowledge and a Study button; the Brewery shows whether a tonic is
+ * waiting and a Start brewing button. Both open their pages. Core and special buildings stay at level 1.
  */
 export default function BuildingPanel({ building }) {
   const { state, dispatch, unequip, upgrade } = useGame();
@@ -82,9 +106,12 @@ export default function BuildingPanel({ building }) {
       )}
 
       {building.code === 'brewery' && (
-        <button type="button" className="btn btn--block btn--primary" onClick={() => dispatch({ type: 'NAVIGATE', page: 'brewery' })}>
-          Start brewing
-        </button>
+        <>
+          <BreweryStatus />
+          <button type="button" className="btn btn--block btn--primary" onClick={() => dispatch({ type: 'NAVIGATE', page: 'brewery' })}>
+            Start brewing
+          </button>
+        </>
       )}
 
       {building.canUnequip && slot && (

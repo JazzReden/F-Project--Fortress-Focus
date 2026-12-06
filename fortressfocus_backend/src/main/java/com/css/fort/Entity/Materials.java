@@ -98,11 +98,23 @@ public class Materials {
         this.stone += amount;
     }
 
+    public void spendStone(int amount) {
+        requirePositive(amount);
+        if (stone < amount) throw new IllegalStateException("Not enough stone");
+        this.stone -= amount;
+    }
+
     // ----- Wood -----
 
     public void addWood(int amount) {
         requirePositive(amount);
         this.wood += amount;
+    }
+
+    public void spendWood(int amount) {
+        requirePositive(amount);
+        if (wood < amount) throw new IllegalStateException("Not enough wood");
+        this.wood -= amount;
     }
 
     // ----- Knowledge -----

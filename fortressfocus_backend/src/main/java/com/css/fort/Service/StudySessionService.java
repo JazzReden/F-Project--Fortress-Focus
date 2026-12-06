@@ -78,8 +78,8 @@ public class StudySessionService {
     }
 
     @Transactional
-    public Map<String, Object> completeSession(Long sessionId) {
-        StudySession session = findSessionOrThrow(sessionId);
+    public Map<String, Object> completeSession(Long userId, Long sessionId) {
+        StudySession session = findOwnedSessionOrThrow(userId, sessionId);
 
         if (session.getStatus() != SessionStatus.ACTIVE) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "This study quest is no longer active.");
@@ -97,30 +97,42 @@ public class StudySessionService {
             );
         }
 
-        int earned = calculateKnowledgeEarned(session.getDurationSeconds(), session.getStreakMultiplier());
+        User user = findUserOrThrow(session.getUserId());
+        int baseEarned = calculateKnowledgeEarned(session.getDurationSeconds(), session.getStreakMultiplier());
+
+        // Brewery tonic: +50% knowledge on this quest, rounded down to a whole number, then used up.
+        // A quest that earns nothing (under one minute) keeps the tonic for the next one.
+        boolean boostApplied = user.hasKnowledgeBoost() && baseEarned > 0;
+        int earned = boostApplied ? BreweryService.boostedKnowledge(baseEarned) : baseEarned;
 
         session.setStatus(SessionStatus.COMPLETED);
         session.setEndTime(now);
         session.setKnowledgeEarned(earned);
         StudySession savedSession = sessionRepository.save(session);
 
-        User user = findUserOrThrow(session.getUserId());
         // Materials.addKnowledge rejects 0, so only call it when at least 1 Knowledge was earned.
         if (earned > 0) {
             user.getMaterials().addKnowledge(earned);
+        }
+        if (boostApplied) {
+            user.consumeKnowledgeBoost();
+        }
+        if (earned > 0 || boostApplied) {
             userRepository.save(user);
         }
 
         int updatedBalance = user.getMaterials().getKnowledge();
         return Map.of(
                 "session", savedSession,
-                "knowledgeBalance", updatedBalance
+                "knowledgeBalance", updatedBalance,
+                "boostApplied", boostApplied,
+                "boostBonus", earned - baseEarned
         );
     }
 
     @Transactional
-    public StudySession abandonSession(Long sessionId) {
-        StudySession session = findSessionOrThrow(sessionId);
+    public StudySession abandonSession(Long userId, Long sessionId) {
+        StudySession session = findOwnedSessionOrThrow(userId, sessionId);
 
         if (session.getStatus() != SessionStatus.ACTIVE) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "This study quest is no longer active.");
@@ -142,11 +154,12 @@ public class StudySessionService {
         return Map.of(
                 "completedToday", completedToday,
                 "dailyLimit", dailyQuestLimit,
-                "knowledgeBalance", user.getMaterials().getKnowledge()
+                "knowledgeBalance", user.getMaterials().getKnowledge(),
+                "boostActive", user.hasKnowledgeBoost()
         );
     }
 
-    // Reward rule: completed minutes x 1 x streakMultiplier (1.00 for now).
+    // Base reward rule: completed minutes x 1 x streakMultiplier (1.00 for now). The Brewery boost is added on top.
     public int calculateKnowledgeEarned(int durationSeconds, BigDecimal streakMultiplier) {
         int completedMinutes = durationSeconds / 60;
         BigDecimal multiplier = streakMultiplier != null ? streakMultiplier : DEFAULT_MULTIPLIER;
@@ -182,8 +195,10 @@ public class StudySessionService {
         );
     }
 
-    private StudySession findSessionOrThrow(Long sessionId) {
+    /** A session of this user, or 404 (another player's session looks the same as a missing one). */
+    private StudySession findOwnedSessionOrThrow(Long userId, Long sessionId) {
         return sessionRepository.findById(sessionId)
+                .filter(session -> session.getUserId().equals(userId))
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Study session not found."));
     }
 

@@ -61,6 +61,11 @@ public class User {
     @Column(nullable = false)
     private long xp;
 
+    // Brewery boost: true while a brewed tonic is waiting for the next completed study quest.
+    // Set by BreweryService, used up (reset to false) by StudySessionService when a quest completes.
+    @Column(name = "knowledge_boost", nullable = false, columnDefinition = "boolean default false")
+    private boolean knowledgeBoost;
+
     protected User() {}
 
     /**
@@ -110,6 +115,16 @@ public class User {
         }
         this.xp += amount;
     }
+
+    // ----- Brewery boost -----
+
+    public boolean hasKnowledgeBoost() { return knowledgeBoost; }
+
+    /** A brewed tonic is ready; it applies to the next completed study quest. */
+    public void activateKnowledgeBoost() { this.knowledgeBoost = true; }
+
+    /** Uses the tonic up. Called once when a quest that had the boost completes. */
+    public void consumeKnowledgeBoost() { this.knowledgeBoost = false; }
 
     // ----- Activity -----
 

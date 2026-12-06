@@ -2,8 +2,7 @@
 
 const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
 
-// TODO: replace with the logged-in user's id from the token once sign in is merged.
-export const CURRENT_USER_ID = 1;
+// The backend takes the user from the session cookie, so no user id is sent.
 
 async function request(path, options = {}) {
   const response = await fetch(`${API_BASE}${path}`, {
@@ -40,14 +39,14 @@ function normalizeSubject(subject) {
 }
 
 export async function fetchSubjects() {
-  const list = await request(`/api/subjects?userId=${CURRENT_USER_ID}`);
+  const list = await request('/api/subjects');
   return (list || []).map(normalizeSubject);
 }
 
 export async function createSubject(name) {
   const created = await request('/api/subjects', {
     method: 'POST',
-    body: JSON.stringify({ userId: CURRENT_USER_ID, name }),
+    body: JSON.stringify({ name }),
   });
   return normalizeSubject(created);
 }
@@ -55,26 +54,25 @@ export async function createSubject(name) {
 export async function renameSubject(subjectId, name) {
   const updated = await request(`/api/subjects/${subjectId}`, {
     method: 'PUT',
-    body: JSON.stringify({ userId: CURRENT_USER_ID, name }),
+    body: JSON.stringify({ name }),
   });
   return normalizeSubject(updated);
 }
 
 export async function removeSubject(subjectId) {
-  await request(`/api/subjects/${subjectId}?userId=${CURRENT_USER_ID}`, {
+  await request(`/api/subjects/${subjectId}`, {
     method: 'DELETE',
   });
 }
 
 export async function fetchTodayProgress() {
-  return request(`/api/sessions/today?userId=${CURRENT_USER_ID}`);
+  return request('/api/sessions/today');
 }
 
 export async function startQuestSession(subjectName, durationSeconds) {
   return request('/api/sessions/start', {
     method: 'POST',
     body: JSON.stringify({
-      userId: CURRENT_USER_ID,
       subject: subjectName,
       durationSeconds,
     }),

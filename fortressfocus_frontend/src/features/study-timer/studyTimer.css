@@ -462,3 +462,13 @@
     justify-content: center;
   }
 }
+
+.study-timer .st-boost {
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--st-accent);
+  border-radius: 8px;
+  color: var(--st-accent);
+  font-size: 13px;
+  text-align: center;
+}

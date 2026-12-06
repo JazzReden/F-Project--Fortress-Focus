@@ -5,6 +5,7 @@ import com.css.fort.entities.StudySubject;
 import com.css.fort.Service.StudySubjectService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -20,39 +21,30 @@ public class StudySubjectController {
     }
 
     public static class SubjectRequest {
-        // TODO: replace with the logged-in user's id from the token once sign in is merged.
-        public Long userId;
+        // The user id comes from the signed-in session, never from the request.
         public String name;
     }
 
     @GetMapping
-    public List<StudySubject> listSubjects(
-            // TODO: replace with the logged-in user's id from the token once sign in is merged.
-            @RequestParam Long userId
-    ) {
-        return subjectService.getSubjectsForUser(userId);
+    public List<StudySubject> listSubjects(Authentication authentication) {
+        return subjectService.getSubjectsForUser((Long) authentication.getPrincipal());
     }
 
     @PostMapping
-    public ResponseEntity<StudySubject> addSubject(@RequestBody SubjectRequest request) {
-        // TODO: replace with the logged-in user's id from the token once sign in is merged.
-        StudySubject created = subjectService.addSubject(request.userId, request.name);
+    public ResponseEntity<StudySubject> addSubject(Authentication authentication, @RequestBody SubjectRequest request) {
+        StudySubject created = subjectService.addSubject((Long) authentication.getPrincipal(), request.name);
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
     @PutMapping("/{id}")
-    public StudySubject renameSubject(@PathVariable Long id, @RequestBody SubjectRequest request) {
-        // TODO: replace with the logged-in user's id from the token once sign in is merged.
-        return subjectService.renameSubject(id, request.userId, request.name);
+    public StudySubject renameSubject(Authentication authentication, @PathVariable Long id,
+                                      @RequestBody SubjectRequest request) {
+        return subjectService.renameSubject(id, (Long) authentication.getPrincipal(), request.name);
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteSubject(
-            @PathVariable Long id,
-            // TODO: replace with the logged-in user's id from the token once sign in is merged.
-            @RequestParam Long userId
-    ) {
-        subjectService.deleteSubject(id, userId);
+    public ResponseEntity<Void> deleteSubject(Authentication authentication, @PathVariable Long id) {
+        subjectService.deleteSubject(id, (Long) authentication.getPrincipal());
         return ResponseEntity.noContent().build();
     }
 }

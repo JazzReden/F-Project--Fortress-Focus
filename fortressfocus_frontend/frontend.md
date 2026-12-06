@@ -379,3 +379,10 @@ The Levels page is three screens that share one page (`pages/LevelsPage.jsx` pic
 - The clock on screen is cosmetic. The real clock is server-side; `finish` is rejected with 409 until the stage's full duration has passed.
 - Retreating gives no reward and no refund of the entry Knowledge. Re-clearing a cleared stage is allowed.
 - Wizard level and difficulty stars are derived on the client (no backend fields): level = 1 + total XP / 100; stars = 1 for stages 1-2, 2 for 3-4, 3 for 5.
+
+
+## Brewery page and boost display
+- `api/breweryApi.js`: `fetchBrewery()` (GET /api/brewery) and `brewTonic()` (POST /api/brewery/brew); a mock version runs when `VITE_MOCK_AUTH=true`. Also exports `BOOST_PERCENT` (50) and `boostedKnowledge(base)` (base + 50%, rounded down).
+- `pages/BreweryPage.jsx`: back button, the wood and stone cost with "(you have N)", a status pill, an example reward, and a Brew tonic button (disabled while a tonic is waiting or materials are short). The header balances update through `updateMaterials`.
+- Castle: the Brewery building panel shows "Tonic: Ready / None brewed" and a Start brewing button that opens the Brewery page.
+- Study Timer: shows "Tonic ready" above Begin Quest, shows "Includes +N from your Brewery tonic" on Quest Complete, and keeps the header knowledge in sync. `studyApi.js` no longer sends a user id.
