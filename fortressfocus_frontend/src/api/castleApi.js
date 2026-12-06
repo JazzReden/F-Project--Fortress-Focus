@@ -49,6 +49,37 @@ const PRODUCES = { quarry: 'stone', 'lumber-hut': 'wood' };
 
 let mockCastle = null;
 
+/** The mock castle's balances, shared with other mock modules (raidApi.js) so Knowledge and Coins stay synced. */
+export function getMockMaterials() {
+  mockCastle = mockCastle || createMockCastle();
+  return mockCastle.materials;
+}
+
+/** The mock castle's active defense structures (or weak lone Wizard fallback), matching RaidService. */
+export function getMockDefense() {
+  mockCastle = mockCastle || createMockCastle();
+  const structures = mockCastle.slots
+    .filter((s) => s.category === 'defense' && s.building)
+    .map((s) => {
+      const b = s.building;
+      return {
+        slotId: s.id,
+        code: b.code,
+        name: b.name,
+        level: b.level,
+        dps: damageAt(b.code, b.level),
+        hp: b.hp,
+        maxHp: b.maxHp,
+      };
+    });
+  const usingFallbackWizard = structures.length === 0;
+  const fallbackWizardDps = 5;
+  const totalDps = usingFallbackWizard
+    ? fallbackWizardDps
+    : structures.reduce((sum, d) => sum + d.dps, 0);
+  return { structures, totalDps, usingFallbackWizard, fallbackWizardDps };
+}
+
 const catalogOf = (code) => CATALOG.find((entry) => entry[0] === code);
 const baseDamageOf = (code) => catalogOf(code)?.[6] || 0;
 const damageAt = (code, level) => {

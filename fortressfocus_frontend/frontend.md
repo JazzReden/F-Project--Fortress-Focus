@@ -350,3 +350,32 @@ Everything shown (stats, next level, cost) comes from the backend response (`lev
 ## 16. Register confirm password and welcome display
 - `RegisterForm` has a "Confirm password" field; `validateRegister` requires it and checks it equals Password ("Passwords do not match."). Password rules unchanged (min 8, max 128, no case rules). `confirmPassword` is frontend-only and is not sent to the API.
 - `Header` shows "Welcome, <username>!" (`.welcome`) for the signed-in user (email as tooltip). It truncates on medium widths and is hidden under 700px. In mock mode, login always shows "Adventurer".
+
+## 17. Raids (Levels page)
+
+The Levels page is three screens that share one page (`pages/LevelsPage.jsx` picks which):
+
+1. **Raid map**: every stage as a stop on a dotted path (gold = cleared, teal = available, purple = locked) plus a detail panel for the selected stage (difficulty, requirements, rewards, Start Raid).
+2. **Battle**: shown whenever a stage is running. Idle-battle picture, wave progress, elapsed clock, XP so far, battle log, Retreat. When the time is up the same stage switches to the results screen, ready to claim.
+3. **Results**: "Raid complete" with duration, completed-at time, XP / wizard level bar, Knowledge, gear and the stage it unlocks. **Claim Rewards** pays out; afterwards the same screen shows the claimed numbers and **Back to Levels** returns to the map.
+
+| File | Responsibility |
+|---|---|
+| `api/raidApi.js` | `fetchRaids()`, `startRaid(code)`, `finishRaid(code)`, `abandonRaid(code)` against `GET/POST /api/raids...` (contract in `backend.md`, "Raid API"). Mock mode (`VITE_MOCK_AUTH=true`) mirrors `RaidService` and shares balances with the castle mock through `castleApi.js`'s `getMockMaterials()`. |
+| `context/GameContext.jsx` | Raid state: `raids`, `raidsStatus`, `raidsError`, `selectedRaidCode`, `raidBusy`, `raidActionError`, `raidRewardCode` (set after a claim, opens the claimed results screen), `raidRewardMeta` (`{ startedAtMs, unlockedNext }` captured at claim time), `raidShowMap` (true when the player stepped from a running raid to the map). Functions: `loadRaids`, `selectRaid`, `beginRaid`, `completeRaid(code, meta)`, `retreatRaid`, `dismissRaidReward`, `showRaidMap`, `showRaidRun`. Every raid action also calls `updateMaterials({ ...materials, xp })` so the header stays in sync. |
+| `components/raids/RaidMap.jsx` | The map: stage pins on a diagonal path, legend, and Wizard level / XP / gear pills. |
+| `components/raids/RaidPanel.jsx` | Selected stage detail. Requirements are the real rules: clear the previous raid, and have the entry Knowledge. Button reads Start Raid / Replay Raid / View Raid / Locked / Raid in progress / Not enough Knowledge. |
+| `components/raids/RaidRun.jsx` | For the running stage: the battle while time is left, the results screen (unclaimed) once it is up. Owns the clock. |
+| `components/raids/RaidBattle.jsx`, `BattleScene.jsx` | The battle screen and its SVG picture (a drawing with some motion, not a simulation). |
+| `components/raids/RaidComplete.jsx`, `CompleteArt.jsx` | The results screen (unclaimed and claimed) and its SVG picture. |
+| `components/raids/useRaidClock.js` | Ticking clock seeded from the backend's `secondsRemaining`; returns `{ remaining, startedAtMs }`. |
+| `components/raids/raidFlavor.js` | Display-only helpers: `formatClock`, `clockTime`, `wizardLevel` (1 + XP / 100), `difficultyOf` (stars from the stage's position), enemy / wave / victory text per stage code, and the cosmetic battle log (its XP always adds up to the stage's real reward). |
+| `components/raids/Glyphs.jsx`, `GearBadge.jsx` | Small inline SVG marks (check, status ring, castle, info, stars, shield). |
+| `styles.css` | Section 10, "Raids (Levels page)". Colors come from the theme variables, plus `--ember` (orange) for retreat / enemy HP. The battle and results pictures are fixed night-time art in both themes. |
+
+### Rules (mirrored from the backend; see `backend.md`)
+- Stage 1 is always unlocked; stage *N+1* unlocks once stage *N* is cleared at least once.
+- One stage can run at a time. A running stage always opens its own screen; "View raid map" steps out to the map and the raid keeps running on the server.
+- The clock on screen is cosmetic. The real clock is server-side; `finish` is rejected with 409 until the stage's full duration has passed.
+- Retreating gives no reward and no refund of the entry Knowledge. Re-clearing a cleared stage is allowed.
+- Wizard level and difficulty stars are derived on the client (no backend fields): level = 1 + total XP / 100; stars = 1 for stages 1-2, 2 for 3-4, 3 for 5.

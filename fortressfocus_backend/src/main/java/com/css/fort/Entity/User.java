@@ -57,6 +57,10 @@ public class User {
     @Column(name = "last_login_at")
     private LocalDateTime lastLoginAt;
 
+    // Total experience earned from raids (see RaidService). Never negative, never spent.
+    @Column(nullable = false)
+    private long xp;
+
     protected User() {}
 
     /**
@@ -68,6 +72,7 @@ public class User {
         this.passwordHash = passwordHash;
         this.role = Role.USER;
         this.materials = Materials.starter();
+        this.xp = 0;
     }
 
     // ----- Getters / setters (no public setters for ids, materials or timestamps) -----
@@ -95,6 +100,16 @@ public class User {
     public LocalDateTime getCreatedAt() { return createdAt; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }
     public LocalDateTime getLastLoginAt() { return lastLoginAt; }
+
+    public long getXp() { return xp; }
+
+    /** Adds raid experience. Never negative: XP is only ever earned, never spent. */
+    public void addXp(int amount) {
+        if (amount < 0) {
+            throw new IllegalArgumentException("XP cannot be negative");
+        }
+        this.xp += amount;
+    }
 
     // ----- Activity -----
 

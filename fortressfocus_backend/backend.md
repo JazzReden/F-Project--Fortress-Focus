@@ -286,3 +286,87 @@ If you have old rows from earlier runs, empty the schema (or delete the accounts
 - `Entity/Building`: `getMaxLevel`, `productionAt`, `storageAt`, `hpGainAt`, `getDamage`, `getStatLabel`; `last_produced_at` column (new, nullable; null rows start counting now), `collectProductionMinutes`, constructor from a stored building, `swapContentWithStored`.
 - `Entity/CastleBase`: `storedBuildings`, `unequipBuildingAt`, `equipStored`, `canUnequip`.
 - `Entity/StoredBuilding`: new.
+
+---
+
+# Raid API (Levels page)
+
+The castle's Study Hall and Brewery feed Knowledge in; the Levels page spends it on raids, a
+sequence of PVE stages that pay out Knowledge, XP and (sometimes) a piece of gear. Same shape as
+the Castle API: every raid endpoint answers the full `RaidResponse` (all stages + gear + balances
++ XP), so the frontend never has to merge a partial update by hand.
+
+## Starter state
+A new account has no `raid_progress` rows at all: an un-started stage simply has no row. The
+first stage (sequence 1) is always unlocked; every later stage stays locked until the previous
+one (by sequence) is cleared.
+
+## Endpoints (all need the session cookie; the user id comes from the session)
+| Method | Path | Result |
+|---|---|---|
+| GET | `/api/raids` | `{ stages[], gear[], materials, xp, lastReward }` (`lastReward` is always null here) |
+| POST | `/api/raids/{code}/start` | Spends the entry cost and marks `{code}` in progress. |
+| POST | `/api/raids/{code}/finish` | Pays Knowledge, XP and gear for `{code}` and marks it cleared. |
+| POST | `/api/raids/{code}/abandon` | Leaves `{code}` with no reward; the entry cost is not refunded. |
+
+`stages[]`: `{ code, name, summary, sequence, entryKnowledge, rewardKnowledge, rewardXp, gearReward,
+durationSeconds, locked, lockedReason, cleared, timesCleared, lastDurationSeconds, inProgress,
+secondsRemaining }`. `lockedReason` is null when the stage can be started. `secondsRemaining` is
+null unless this is the stage currently in progress (computed from `started_at`, not stored).
+`lastDurationSeconds` is null until the stage has been cleared at least once.
+
+`gear[]`: `{ name, raidCode, earnedAt }`, newest first. There is no equip system yet (see the
+written use cases, UC-16): this is only a record of what a player has earned.
+
+`lastReward` is null on every response except a successful `finish`, where it is
+`{ raidCode, raidName, rewardKnowledge, rewardXp, gearReward }` -- the same "what did THIS request
+just pay out" idea as `CastleResponse.ProductionResponse.gainedStone/gainedWood`.
+
+Errors use `{ message, fieldErrors }`: **404** unknown raid code; **409** locked (previous stage
+not cleared), another raid already in progress, not enough Knowledge to start, not actually in
+progress, or finished too early (the server, not the browser countdown, decides when a raid may be
+finished); **401** not signed in.
+
+## Rules
+- **One stage unlocks the next.** `RaidService.lockedReasonFor` only looks at the immediately
+  previous stage by `sequence`, so stage 3 needs stage 2 cleared, not stage 1.
+- **One raid at a time.** Starting a raid while another is `in_progress = true` is a 409
+  ("Finish or retreat from X first."), checked across all of the player's stages.
+- **The clock is server-side.** `RaidProgress.startedAt` is set when the raid starts;
+  `finish` computes elapsed seconds from it and refuses (409) if less than the stage's
+  `durationSeconds` has passed. The frontend's visible countdown is cosmetic, not the source of truth.
+- **No refund on retreat.** `abandon` just stops the attempt; the Knowledge already spent to start
+  it stays spent.
+- **Re-clearing** a stage is allowed and re-pays the reward and gear every time (`timesCleared`
+  increments); it does not unlock anything further than it already has.
+
+## New classes
+| Class | Role |
+|---|---|
+| `Entity/RaidDefinition` | Catalog entry: one row per stage, seeded by `RaidCatalogSeeder`. |
+| `Entity/RaidProgress` | One row per (user, stage) once started: cleared/in-progress state, `started_at`, last clear's duration. |
+| `Entity/UserGear` | One row per gear piece earned (name + which raid + when). |
+| `Config/RaidCatalogSeeder` | Idempotent upsert of the five raid stages at startup, same pattern as `CatalogSeeder`. |
+| `Repository/RaidDefinitionRepository`, `RaidProgressRepository`, `UserGearRepository` | Lookups by code, by user, and the one in-progress raid. |
+| `Service/RaidService` | `list`, `start`, `finish`, `abandon`. Catches the same optimistic-lock conflict as `CastleService` and turns it into a 409. |
+| `Controller/RaidController` | The four endpoints under `/api/raids`. |
+| `Dto/RaidResponse` | `StageResponse`, `GearResponse`, `RewardResponse`. |
+
+## Changed
+- `Entity/User`: new `xp` column (starts at 0) and `addXp(int)`. Raids are the only source of XP.
+- `Dto/UserResponse`: now includes `xp`.
+
+## Raid catalog (RaidCatalogSeeder)
+Edit `RaidCatalogSeeder` and restart to change a stage's numbers.
+
+| Stage | Entry (Knowledge) | Reward | Gear | Duration |
+|---|---|---|---|---|
+| Goblin Skirmish | free | 8 Knowledge, 20 XP | -- | 60s |
+| Wolf Den | 5 | 12 Knowledge, 35 XP | Leather Gloves | 90s |
+| Bandit Ambush | 10 | 18 Knowledge, 60 XP | Iron Buckler | 134s |
+| Orc Outpost | 15 | 25 Knowledge, 90 XP | Steel Greaves | 165s |
+| Dragon's Lair | 25 | 40 Knowledge, 150 XP | Dragon Scale Shield | 220s |
+
+## Clean start
+`raid_progress` and `user_gear` are new tables; `ddl-auto=update` creates them, no manual SQL
+needed. If you already dropped the schema for an earlier change, nothing extra to do here.
