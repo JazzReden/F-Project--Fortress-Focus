@@ -1,0 +1,464 @@
+/* Scoped styles for the Study Timer feature, matching the Fortress Focus dark and light palettes. */
+
+.study-timer {
+  --st-bg: var(--bg, #08060f);
+  --st-bg-header: var(--bg-header, #0a0713);
+  --st-panel: var(--panel, #120b24);
+  --st-card: var(--card, #1a1030);
+  --st-border: var(--border, #2b2145);
+  --st-corner: var(--corner, #261b42);
+  --st-text: var(--text, #e4def2);
+  --st-text-muted: var(--text-muted, #8277a0);
+  --st-accent: var(--accent, #2fe0a8);
+  --st-gold: var(--gold, #ddb55f);
+  --st-gold-hover: var(--gold-hover, #e8c673);
+  --st-gold-text: var(--gold-text, #1b1306);
+  --st-danger-bg: var(--danger-bg, #7d1022);
+  --st-danger-text: var(--danger-text, #f6c4cc);
+  --st-pill-bg: var(--pill-bg, #1c1233);
+  --st-input-bg: var(--input-bg, #170f2b);
+  --st-error: var(--error, #ff8fa0);
+  --st-font-serif: Georgia, 'Times New Roman', serif;
+  --st-font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  background: var(--st-bg);
+  color: var(--st-text);
+  font-family: var(--st-font-sans);
+  font-size: 13px;
+}
+
+:root[data-theme='light'] .study-timer {
+  --st-bg: var(--bg, #f5f2fb);
+  --st-bg-header: var(--bg-header, #ffffff);
+  --st-panel: var(--panel, #ffffff);
+  --st-card: var(--card, #f1edf9);
+  --st-border: var(--border, #d8d0ea);
+  --st-corner: var(--corner, #e4ddf3);
+  --st-text: var(--text, #1d1630);
+  --st-text-muted: var(--text-muted, #6b6384);
+  --st-accent: var(--accent, #0e9f76);
+  --st-gold: var(--gold, #c99a2e);
+  --st-gold-hover: var(--gold-hover, #b98b24);
+  --st-gold-text: var(--gold-text, #1b1306);
+  --st-danger-bg: var(--danger-bg, #b3243a);
+  --st-danger-text: var(--danger-text, #ffffff);
+  --st-pill-bg: var(--pill-bg, #ebe6f7);
+  --st-input-bg: var(--input-bg, #ffffff);
+  --st-error: var(--error, #b3243a);
+}
+
+/* Header */
+.study-timer .st-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 32px;
+  background: var(--st-bg-header);
+  border-bottom: 1px solid var(--st-border);
+  flex-wrap: wrap;
+}
+
+.study-timer .st-nav {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.study-timer .st-nav-btn {
+  padding: 6px 0;
+  background: none;
+  border: 0;
+  color: var(--st-text-muted);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.study-timer .st-nav-btn--active {
+  color: var(--st-text);
+  border-bottom: 2px solid var(--st-accent);
+}
+
+.study-timer .st-nav-btn--inert {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.study-timer .st-chips {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.study-timer .st-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  background: var(--st-pill-bg);
+  border: 1px solid var(--st-border);
+  border-radius: 999px;
+  color: var(--st-text);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.study-timer .st-chip-label {
+  color: var(--st-text-muted);
+}
+
+/* Setup workspace */
+.study-timer .st-workspace {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  max-width: 1080px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 28px 32px;
+}
+
+.study-timer .st-main-grid {
+  display: grid;
+  grid-template-columns: 1.2fr 0.9fr;
+  gap: 28px;
+  align-items: stretch;
+}
+
+.study-timer .st-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 28px;
+  background: var(--st-panel);
+  border: 1px solid var(--st-border);
+  border-radius: 18px;
+}
+
+.study-timer .st-corner {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  background: var(--st-corner);
+  border-radius: 4px;
+}
+.study-timer .st-corner--tl { top: 10px; left: 10px; }
+.study-timer .st-corner--tr { top: 10px; right: 10px; }
+.study-timer .st-corner--bl { bottom: 10px; left: 10px; }
+.study-timer .st-corner--br { bottom: 10px; right: 10px; }
+
+.study-timer .st-heading {
+  margin: 0;
+  font-family: var(--st-font-serif);
+  font-size: 24px;
+  font-weight: 600;
+  font-variant: small-caps;
+  letter-spacing: 0.04em;
+  color: var(--st-text);
+}
+
+.study-timer .st-eyebrow {
+  margin: 0;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--st-text-muted);
+}
+
+.study-timer .st-muted {
+  margin: 0;
+  color: var(--st-text-muted);
+  line-height: 1.5;
+}
+
+.study-timer .st-error {
+  margin: 0;
+  color: var(--st-error);
+  font-size: 12px;
+}
+
+/* Subject form & list */
+.study-timer .st-subject-form {
+  display: flex;
+  gap: 10px;
+  align-items: stretch;
+}
+
+.study-timer .st-input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  background: var(--st-input-bg);
+  border: 1px solid var(--st-border);
+  border-radius: 8px;
+  color: var(--st-text);
+  font: inherit;
+}
+
+.study-timer .st-input:focus {
+  outline: none;
+  border-color: var(--st-accent);
+}
+
+.study-timer .st-subject-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.study-timer .st-subject-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--st-card);
+  border: 1px solid var(--st-border);
+  border-radius: 10px;
+  transition: border-color 0.15s;
+}
+
+.study-timer .st-subject-item--selected {
+  border-color: var(--st-accent);
+}
+
+.study-timer .st-subject-select {
+  flex: 1;
+  text-align: left;
+  background: none;
+  border: 0;
+  padding: 2px 0;
+  color: var(--st-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.study-timer .st-subject-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Buttons */
+.study-timer .st-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 14px;
+  background: transparent;
+  border: 1px solid var(--st-border);
+  border-radius: 8px;
+  color: var(--st-text-muted);
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s, background 0.15s;
+}
+
+.study-timer .st-btn:hover:not(:disabled) {
+  border-color: var(--st-text-muted);
+  color: var(--st-text);
+}
+
+.study-timer .st-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.study-timer .st-btn--primary {
+  background: var(--st-gold);
+  border-color: var(--st-gold);
+  color: var(--st-gold-text);
+  font-weight: 600;
+}
+
+.study-timer .st-btn--primary:hover:not(:disabled) {
+  background: var(--st-gold-hover);
+  border-color: var(--st-gold-hover);
+  color: var(--st-gold-text);
+}
+
+.study-timer .st-btn--accent {
+  border-color: var(--st-accent);
+  color: var(--st-accent);
+}
+
+.study-timer .st-btn--danger {
+  background: var(--st-danger-bg);
+  border-color: var(--st-danger-bg);
+  color: var(--st-danger-text);
+}
+
+.study-timer .st-btn--small {
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+.study-timer .st-btn--icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  min-width: 28px;
+  min-height: 28px;
+}
+
+/* Static Tome panel */
+.study-timer .st-tome {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.study-timer .st-tome-book {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 24px;
+  background: var(--st-card);
+  border: 1px solid var(--st-border);
+  border-left: 4px solid var(--st-gold);
+  border-radius: 12px;
+}
+
+.study-timer .st-tome-title {
+  margin: 0;
+  font-family: var(--st-font-serif);
+  font-size: 20px;
+  font-variant: small-caps;
+  color: var(--st-gold);
+}
+
+/* Quest control bar */
+.study-timer .st-quest-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 22px 28px;
+  background: var(--st-panel);
+  border: 1px solid var(--st-border);
+  border-radius: 16px;
+  flex-wrap: wrap;
+}
+
+.study-timer .st-length-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.study-timer .st-length-value {
+  min-width: 72px;
+  text-align: center;
+  font-family: var(--st-font-serif);
+  font-size: 22px;
+  color: var(--st-text);
+}
+
+.study-timer .st-begin-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.study-timer .st-progress {
+  font-size: 13px;
+  color: var(--st-text-muted);
+}
+
+/* Active quest & complete screens */
+.study-timer .st-center-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 20px;
+  max-width: 520px;
+  width: 100%;
+  margin: 48px auto;
+  padding: 40px 32px;
+  background: var(--st-panel);
+  border: 1px solid var(--st-border);
+  border-radius: 18px;
+}
+
+.study-timer .st-countdown {
+  font-family: var(--st-font-serif);
+  font-size: 72px;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  color: var(--st-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.study-timer .st-actions-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.study-timer .st-confirm-box {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  background: var(--st-card);
+  border: 1px solid var(--st-error);
+  border-radius: 12px;
+  width: 100%;
+}
+
+.study-timer .st-reward-badge {
+  padding: 12px 24px;
+  background: var(--st-card);
+  border: 1px solid var(--st-gold);
+  border-radius: 12px;
+  font-family: var(--st-font-serif);
+  font-size: 28px;
+  color: var(--st-gold);
+}
+
+.study-timer .st-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  border: 0;
+}
+
+@media (max-width: 780px) {
+  .study-timer .st-header {
+    padding: 12px 16px;
+  }
+  .study-timer .st-workspace {
+    padding: 20px 16px;
+  }
+  .study-timer .st-main-grid {
+    grid-template-columns: 1fr;
+  }
+  .study-timer .st-quest-controls {
+    flex-direction: column;
+    align-items: stretch;
+    text-align: center;
+  }
+  .study-timer .st-length-group {
+    justify-content: center;
+  }
+}

@@ -2,7 +2,6 @@ import React, { useEffect } from 'react';
 import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { GameProvider, useGame } from './context/GameContext';
-import { NAV_ITEMS } from './data/gameData';
 import Header from './components/layout/Header';
 import AuthPage from './pages/AuthPage';
 import CastlePage from './pages/CastlePage';
@@ -25,10 +24,9 @@ function AppShell() {
   const { state } = useGame();
   const Page = PAGES[state.page];
 
-  // Keep the browser tab title in sync with the current page.
+  // Keep the browser tab title as Fortress Focus.
   useEffect(() => {
-    const item = NAV_ITEMS.find((n) => n.id === state.page);
-    document.title = item ? `${item.label} | Fortress Focus` : 'Fortress Focus';
+    document.title = 'Fortress Focus';
   }, [state.page]);
 
   return (
