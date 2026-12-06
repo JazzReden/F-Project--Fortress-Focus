@@ -1,10 +1,11 @@
 // Unit tests verifying StudySessionService rules: blank subject, daily limit, early complete, reward calculation, and abandon.
-package com.css.fort.Service;
+package com.css.fort.service;
 
 import com.css.fort.Entity.Materials;
 import com.css.fort.Entity.User;
 import com.css.fort.Exception.ApiException;
 import com.css.fort.Repository.UserRepository;
+import com.css.fort.Service.StudySessionService;
 import com.css.fort.entities.SessionStatus;
 import com.css.fort.entities.StudySession;
 import com.css.fort.repo.StudySessionRepository;
