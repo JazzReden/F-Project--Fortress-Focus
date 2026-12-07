@@ -123,9 +123,9 @@ class StudySessionServiceTest {
 
         assertEquals(SessionStatus.COMPLETED, completed.getStatus());
         assertNotNull(completed.getEndTime());
-        assertEquals(25, completed.getKnowledgeEarned());
-        assertEquals(startingKnowledge + 25, updatedBalance);
-        assertEquals(Materials.STARTING_KNOWLEDGE + 25, student.getMaterials().getKnowledge());
+        assertEquals(50, completed.getKnowledgeEarned());
+        assertEquals(startingKnowledge + 50, updatedBalance);
+        assertEquals(Materials.STARTING_KNOWLEDGE + 50, student.getMaterials().getKnowledge());
     }
 
     @Test
@@ -146,11 +146,11 @@ class StudySessionServiceTest {
         Map<String, Object> result = service.completeSession(1L, 40L);
         StudySession completed = (StudySession) result.get("session");
 
-        // 25 minutes = 25 knowledge, +50% = 12.5 -> rounded down to 12, so 37 in total.
-        assertEquals(37, completed.getKnowledgeEarned());
+        // 25 minutes x 2 = 50 knowledge, +50% = 25, so 75 in total.
+        assertEquals(75, completed.getKnowledgeEarned());
         assertEquals(true, result.get("boostApplied"));
-        assertEquals(12, result.get("boostBonus"));
-        assertEquals(Materials.STARTING_KNOWLEDGE + 37, student.getMaterials().getKnowledge());
+        assertEquals(25, result.get("boostBonus"));
+        assertEquals(Materials.STARTING_KNOWLEDGE + 75, student.getMaterials().getKnowledge());
         assertFalse(student.hasKnowledgeBoost());
     }
 

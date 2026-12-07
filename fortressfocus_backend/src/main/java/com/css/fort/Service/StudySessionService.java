@@ -159,11 +159,11 @@ public class StudySessionService {
         );
     }
 
-    // Base reward rule: completed minutes x 1 x streakMultiplier (1.00 for now). The Brewery boost is added on top.
+    // Base reward rule: completed minutes x 2 x streakMultiplier (1.00 for now). The Brewery boost is added on top.
     public int calculateKnowledgeEarned(int durationSeconds, BigDecimal streakMultiplier) {
         int completedMinutes = durationSeconds / 60;
         BigDecimal multiplier = streakMultiplier != null ? streakMultiplier : DEFAULT_MULTIPLIER;
-        return BigDecimal.valueOf(completedMinutes)
+        return BigDecimal.valueOf(completedMinutes * 2L)
                 .multiply(multiplier)
                 .setScale(0, RoundingMode.DOWN)
                 .intValue();
