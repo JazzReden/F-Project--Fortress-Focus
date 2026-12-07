@@ -68,7 +68,7 @@ public class RaidService {
     public RaidResponse list(Long userId) {
         try {
             User user = requireUser(userId);
-            RewardResponse settled = settleExpiredRaid(userId, user);
+            RewardResponse settled = settleExpiredRaid(user);
             return view(userId, settled);
         } catch (ObjectOptimisticLockingFailureException | DataIntegrityViolationException e) {
             throw new ApiException(HttpStatus.CONFLICT, "Your account changed. Please try again.");
@@ -84,7 +84,7 @@ public class RaidService {
     public RaidResponse start(Long userId, String code) {
         try {
             User user = requireUser(userId);
-            settleExpiredRaid(userId, user);
+            settleExpiredRaid(user);
             RaidDefinition raid = requireRaid(code);
             List<RaidDefinition> all = definitions.findAllByOrderBySequenceAsc();
             Map<String, RaidProgress> byCode = progressByCode(userId);
@@ -99,13 +99,6 @@ public class RaidService {
                 throw new ApiException(HttpStatus.CONFLICT, lockedReason);
             }
 
-            DefenseSummaryResponse defense = defenseSummary(userId);
-            if (defense.totalDps() < raid.getRequiredDps()) {
-                throw new ApiException(HttpStatus.CONFLICT,
-                        "Your castle defense is too weak (" + defense.totalDps() + " dps). Reach "
-                                + raid.getRequiredDps() + " dps by building or upgrading defense structures on your Castle.");
-            }
-
             Materials materials = user.getMaterials();
             if (materials.getKnowledge() < raid.getEntryKnowledge()) {
                 throw new ApiException(HttpStatus.CONFLICT, "Not enough Knowledge to start " + raid.getName() + ".");
@@ -118,6 +111,7 @@ public class RaidService {
             if (progress == null) {
                 progress = progresses.save(new RaidProgress(user, raid));
             }
+            DefenseSummaryResponse defense = defenseSummary(userId);
             progress.begin(effectiveDurationSeconds(raid, defense));
             progresses.flush(); // surface a conflict here, not after returning
 
@@ -176,8 +170,8 @@ public class RaidService {
     // ----- Internal helpers -----
 
     /** If the player's running raid has finished its timer, complete it and pay Coins immediately. */
-    private RewardResponse settleExpiredRaid(Long userId, User user) {
-        Optional<RaidProgress> running = progresses.findByUserUserIdAndInProgressTrue(userId);
+    private RewardResponse settleExpiredRaid(User user) {
+        Optional<RaidProgress> running = progresses.findByUserUserIdAndInProgressTrue(user.getUserId());
         if (running.isEmpty()) return null;
         RaidProgress progress = running.get();
         RaidDefinition raid = progress.getRaidDefinition();
@@ -248,21 +242,12 @@ public class RaidService {
         return new DefenseSummaryResponse(structures, totalDps, fallbackWizard, FALLBACK_WIZARD_DPS);
     }
 
-    /**
-     * Scales raid duration relative to the stage's required DPS: barely meeting requiredDps takes
-     * the full base duration, while upgrading defense structures further speeds clears down to 40%
-     * (minimum 15s).
-     */
-    public static int effectiveDurationSeconds(int baseDurationSeconds, int requiredDps, int totalDps) {
-        if (totalDps <= requiredDps) {
-            return baseDurationSeconds;
-        }
-        double ratio = Math.max(0.4, (requiredDps + 15.0) / (totalDps + 15.0));
-        return Math.max(15, (int) Math.round(baseDurationSeconds * ratio));
-    }
-
+    /** Defense structures shorten raid time; the weak lone Wizard takes the full base duration. */
     private int effectiveDurationSeconds(RaidDefinition raid, DefenseSummaryResponse defense) {
-        return effectiveDurationSeconds(raid.getDurationSeconds(), raid.getRequiredDps(), defense.totalDps());
+        if (defense.usingFallbackWizard()) {
+            return raid.getDurationSeconds();
+        }
+        return Math.max(15, (int) Math.round(raid.getDurationSeconds() * 25.0 / (20.0 + defense.totalDps())));
     }
 
     /** Null when the stage can be started; otherwise why not. Only the immediately previous stage matters. */

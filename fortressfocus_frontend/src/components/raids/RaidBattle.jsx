@@ -32,12 +32,10 @@ export default function RaidBattle({ raids, stage, remaining, startedAtMs }) {
   const elapsed = Math.min(stage.durationSeconds, Math.max(0, stage.durationSeconds - remaining));
   const progress = clamp01(elapsed / stage.durationSeconds);
   const enemyHp = Math.round((1 - progress) * 100);
-  const powerRatio = (defense?.totalDps ?? 5) / Math.max(1, stage.requiredDps ?? 5);
-  // Weak lone Wizard takes heavy damage; structures barely meeting requiredDps take noticeable wear until upgraded.
-  const defenderLoss = usingWizard
-    ? 68
-    : Math.max(12, Math.min(38, Math.round(38 / Math.max(1, powerRatio))));
-  const defenderHp = 100 - Math.round(progress * defenderLoss);
+  // Weak lone Wizard takes heavy damage; sturdy defense structures take little damage.
+  const defenderHp = usingWizard
+    ? 100 - Math.round(progress * 68)
+    : 100 - Math.round(progress * 14);
   const { entries, coinsSoFar } = battleLog(stage, startedAtMs, progress, defense);
   const log = entries.slice(-5);
 

@@ -10,18 +10,18 @@ import { getMockDefense, getMockMaterials } from './castleApi';
 //   POST /api/raids/{code}/abandon   leaves the stage in progress with no reward (no refund)
 const MOCK = import.meta.env?.VITE_MOCK_AUTH === 'true';
 
-// Same 10 stages as RaidCatalogSeeder: [code, name, sequence, summary, entryKnowledge, rewardCoins, durationSeconds, requiredDps]
+// Same 10 stages as RaidCatalogSeeder: [code, name, sequence, summary, entryKnowledge, rewardCoins, durationSeconds]
 const CATALOG = [
-  ['goblin-skirmish', 'Goblin Skirmish', 1, 'A lone goblin scout guarding the forest path.', 0, 75, 60, 5],
-  ['wolf-den', 'Wolf Den', 2, 'A pack of wolves denning near the old watchtower.', 5, 120, 90, 10],
-  ['bandit-ambush', 'Bandit Ambush', 3, 'Bandits waiting to ambush travelers on the trade road.', 10, 180, 120, 20],
-  ['orc-outpost', 'Orc Outpost', 4, 'A fortified orc camp guarding the mountain pass.', 15, 250, 150, 35],
-  ['dragons-lair', "Dragon's Lair", 5, 'A fiery ambush against a fierce young dragon.', 25, 350, 180, 55],
-  ['cursed-ruins', 'Cursed Ruins', 6, 'Restless skeletons and shadow wraiths patrol the sunken temple.', 35, 475, 210, 80],
-  ['troll-bridge', 'Troll Bridge', 7, 'Armored stone trolls block the river crossing with iron clubs.', 45, 620, 240, 115],
-  ['wyvern-peak', 'Wyvern Peak', 8, 'Venomous wyverns swoop down from the jagged alpine cliffs.', 60, 800, 270, 155],
-  ['obsidian-keep', 'Obsidian Keep', 9, 'Dark knights and siege engines guard the dread fortress gates.', 75, 1000, 300, 200],
-  ['abyssal-citadel', 'Abyssal Citadel', 10, 'The final siege against the Dread Sovereign atop the Abyssal Citadel.', 100, 1500, 360, 260],
+  ['goblin-skirmish', 'Goblin Skirmish', 1, 'A lone goblin scout guarding the forest path.', 0, 75, 60],
+  ['wolf-den', 'Wolf Den', 2, 'A pack of wolves denning near the old watchtower.', 5, 120, 90],
+  ['bandit-ambush', 'Bandit Ambush', 3, 'Bandits waiting to ambush travelers on the trade road.', 10, 180, 120],
+  ['orc-outpost', 'Orc Outpost', 4, 'A fortified orc camp guarding the mountain pass.', 15, 250, 150],
+  ['dragons-lair', "Dragon's Lair", 5, 'A fiery ambush against a fierce young dragon.', 25, 350, 180],
+  ['cursed-ruins', 'Cursed Ruins', 6, 'Restless skeletons and shadow wraiths patrol the sunken temple.', 35, 475, 210],
+  ['troll-bridge', 'Troll Bridge', 7, 'Armored stone trolls block the river crossing with iron clubs.', 45, 620, 240],
+  ['wyvern-peak', 'Wyvern Peak', 8, 'Venomous wyverns swoop down from the jagged alpine cliffs.', 60, 800, 270],
+  ['obsidian-keep', 'Obsidian Keep', 9, 'Dark knights and siege engines guard the dread fortress gates.', 75, 1000, 300],
+  ['abyssal-citadel', 'Abyssal Citadel', 10, 'The final siege against the Dread Sovereign atop the Abyssal Citadel.', 100, 1500, 360],
 ];
 const catalogOf = (code) => CATALOG.find((entry) => entry[0] === code);
 
@@ -32,10 +32,9 @@ const progressOf = (code) => mockProgress[code] || {
   cleared: false, timesCleared: 0, inProgress: false, startedAt: null, effectiveDuration: null, lastDurationSeconds: null,
 };
 
-function effectiveDurationSeconds(baseDuration, requiredDps, totalDps) {
-  if (totalDps <= requiredDps) return baseDuration;
-  const ratio = Math.max(0.4, (requiredDps + 15) / (totalDps + 15));
-  return Math.max(15, Math.round(baseDuration * ratio));
+function effectiveDurationSeconds(baseDuration, defense) {
+  if (defense.usingFallbackWizard) return baseDuration;
+  return Math.max(15, Math.round((baseDuration * 25) / (20 + defense.totalDps)));
 }
 
 /** Why a stage is locked (null = buildable): only the immediately previous stage, by sequence, matters. */
@@ -50,17 +49,17 @@ function lockedReasonOf([, , sequence]) {
 function snapshot(lastReward) {
   const materials = getMockMaterials();
   const defense = getMockDefense();
-  const stages = CATALOG.map(([code, name, sequence, summary, entryKnowledge, rewardCoins, baseDurationSeconds, requiredDps]) => {
+  const stages = CATALOG.map(([code, name, sequence, summary, entryKnowledge, rewardCoins, baseDurationSeconds]) => {
     const p = progressOf(code);
     const lockedReason = lockedReasonOf([code, name, sequence]);
     const durationSeconds = p.inProgress && p.effectiveDuration
       ? p.effectiveDuration
-      : effectiveDurationSeconds(baseDurationSeconds, requiredDps, defense.totalDps);
+      : effectiveDurationSeconds(baseDurationSeconds, defense);
     const secondsRemaining = p.inProgress
       ? Math.max(0, durationSeconds - Math.floor((Date.now() - p.startedAt) / 1000))
       : null;
     return {
-      code, name, summary, sequence, entryKnowledge, rewardCoins, requiredDps,
+      code, name, summary, sequence, entryKnowledge, rewardCoins,
       durationSeconds, baseDurationSeconds,
       locked: lockedReason !== null, lockedReason,
       cleared: p.cleared, timesCleared: p.timesCleared, lastDurationSeconds: p.lastDurationSeconds,
@@ -110,7 +109,7 @@ export async function startRaid(code) {
     settleExpiredMockRaids();
     const entry = catalogOf(code);
     if (!entry) throw new ApiError(404, 'Unknown raid.');
-    const [, name, , , entryKnowledge, , baseDurationSeconds, requiredDps] = entry;
+    const [, name, , , entryKnowledge, , baseDurationSeconds] = entry;
     const running = Object.entries(mockProgress).find(([, p]) => p.inProgress);
     if (running) {
       const [runningCode] = running;
@@ -118,24 +117,18 @@ export async function startRaid(code) {
     }
     const lockedReason = lockedReasonOf(entry);
     if (lockedReason) throw new ApiError(409, lockedReason);
-    const defense = getMockDefense();
-    if (defense.totalDps < requiredDps) {
-      throw new ApiError(
-        409,
-        `Your castle defense is too weak (${defense.totalDps} dps). Reach ${requiredDps} dps by building or upgrading defense structures on your Castle.`
-      );
-    }
     const materials = getMockMaterials();
     if (materials.knowledge < entryKnowledge) {
       throw new ApiError(409, `Not enough Knowledge to start ${name}.`);
     }
     materials.knowledge -= entryKnowledge;
+    const defense = getMockDefense();
     const p = progressOf(code);
     mockProgress[code] = {
       ...p,
       inProgress: true,
       startedAt: Date.now(),
-      effectiveDuration: effectiveDurationSeconds(baseDurationSeconds, requiredDps, defense.totalDps),
+      effectiveDuration: effectiveDurationSeconds(baseDurationSeconds, defense),
     };
     return snapshot(null);
   }
