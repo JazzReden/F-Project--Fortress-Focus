@@ -114,8 +114,11 @@ export default function RaidMap({ raids, selectedCode }) {
 
         {stages.map((stage, i) => {
           const { x, y } = position(i, stages.length);
-          const state = stage.cleared ? 'cleared' : stage.locked ? 'locked' : 'available';
-          const classes = ['raid-pin', `raid-pin--${state}`];
+          const totalDps = defense?.totalDps ?? 5;
+          const underpowered = !stage.locked && !stage.cleared && totalDps < (stage.requiredDps ?? 5);
+          const stateClass = stage.cleared ? 'cleared' : stage.locked ? 'locked' : 'available';
+          const classes = ['raid-pin', `raid-pin--${stateClass}`];
+          if (underpowered) classes.push('raid-pin--underpowered');
           if (stage.inProgress) classes.push('raid-pin--running');
           if (selectedCode === stage.code) classes.push('raid-pin--selected');
           return (
@@ -130,6 +133,7 @@ export default function RaidMap({ raids, selectedCode }) {
               <span className="raid-pin__disc">{discContent(stage, i === stages.length - 1)}</span>
               <span className="raid-pin__label">
                 Raid {stage.sequence} · {stage.name}
+                {!stage.cleared && stage.requiredDps ? ` (${stage.requiredDps} dps)` : ''}
               </span>
             </button>
           );
