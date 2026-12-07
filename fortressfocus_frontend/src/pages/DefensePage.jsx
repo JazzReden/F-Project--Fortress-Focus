@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useGame } from '../context/GameContext';
 import Icon from '../components/layout/Icon';
 import { buildingIcon } from '../data/icons';
@@ -11,8 +11,12 @@ const DEFENSE_CODES = ['archer-tower', 'crossbow-tower', 'wizard-tower', 'tesla-
  * power, or the weak lone Wizard fallback when no defense structures are placed.
  */
 export default function DefensePage() {
-  const { state, dispatch, loadCastle } = useGame();
-  const { castle, castleStatus, castleError } = state;
+  const { state, dispatch, loadCastle, loadRaids } = useGame();
+  const { castle, castleStatus, castleError, raids } = state;
+
+  useEffect(() => {
+    if (!raids) loadRaids({ silent: true });
+  }, [raids, loadRaids]);
 
   if (!castle) {
     return (
@@ -44,6 +48,9 @@ export default function DefensePage() {
   };
   const totalDps = equipped.reduce((sum, s) => sum + dpsOf(s.building), 0);
   const usingWizard = equipped.length === 0;
+  const effectiveDps = usingWizard ? 5 : totalDps;
+  const nextRaid = raids?.stages?.find((s) => !s.cleared) || raids?.stages?.[raids.stages.length - 1] || null;
+  const readyForNext = nextRaid ? effectiveDps >= (nextRaid.requiredDps ?? 5) : true;
 
   return (
     <div className="castle-page defense-page">
@@ -68,6 +75,29 @@ export default function DefensePage() {
             </button>
           </div>
         </header>
+
+        {nextRaid && (
+          <div className={`defense-readiness ${readyForNext ? 'defense-readiness--ok' : 'defense-readiness--warn'}`}>
+            <div>
+              <p className="eyebrow">Next Raid Milestone</p>
+              <strong>
+                Raid {nextRaid.sequence} · {nextRaid.name} requires {nextRaid.requiredDps ?? 5} dps
+              </strong>
+              <span>
+                {readyForNext
+                  ? `Your current defense (${effectiveDps} dps) is strong enough to challenge this raid.`
+                  : `Your current defense (${effectiveDps} dps) is too weak — build or upgrade towers on your Castle to reach ${nextRaid.requiredDps} dps.`}
+              </span>
+            </div>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => dispatch({ type: 'NAVIGATE', page: readyForNext ? 'levels' : 'castle' })}
+            >
+              {readyForNext ? 'Go to Raid' : 'Upgrade on Castle'}
+            </button>
+          </div>
+        )}
 
         {usingWizard ? (
           <div className="defense-fallback">

@@ -22,7 +22,7 @@ public record RaidResponse(List<StageResponse> stages, List<GearResponse> gear,
      * duration for this attempt/castle; baseDurationSeconds is the unboosted duration.
      */
     public record StageResponse(String code, String name, String summary, int sequence,
-                                int entryKnowledge, int rewardCoins,
+                                int entryKnowledge, int rewardCoins, int requiredDps,
                                 int durationSeconds, int baseDurationSeconds,
                                 boolean locked, String lockedReason,
                                 boolean cleared, int timesCleared, Integer lastDurationSeconds,
@@ -41,7 +41,8 @@ public record RaidResponse(List<StageResponse> stages, List<GearResponse> gear,
                     ? Math.max(0, durationSeconds - progress.secondsElapsed())
                     : null;
             return new StageResponse(def.getCode(), def.getName(), def.getSummary(), def.getSequence(),
-                    def.getEntryKnowledge(), def.getRewardCoins(), durationSeconds, def.getDurationSeconds(),
+                    def.getEntryKnowledge(), def.getRewardCoins(), def.getRequiredDps(),
+                    durationSeconds, def.getDurationSeconds(),
                     locked, lockedReason, cleared, timesCleared, lastDurationSeconds,
                     inProgress, secondsRemaining);
         }
