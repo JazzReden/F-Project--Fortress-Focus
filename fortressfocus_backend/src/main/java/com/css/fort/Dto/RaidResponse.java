@@ -65,6 +65,7 @@ public record RaidResponse(List<StageResponse> stages, List<GearResponse> gear,
         }
     }
 
-    /** What finishing a raid just paid out (Coins only). Only present on the response to POST /{code}/finish. */
-    public record RewardResponse(String raidCode, String raidName, int rewardCoins) {}
+    /** Outcome and Coin payout when finishing a raid (victory = true awards Coins, false = defeated with 0 Coins). */
+    public record RewardResponse(String raidCode, String raidName, int rewardCoins, boolean victory,
+                                 int defenderDps, int requiredDps) {}
 }

@@ -70,26 +70,43 @@ function snapshot(lastReward) {
   return structuredClone({ stages, gear: [], materials, xp: 0, defense, lastReward });
 }
 
+function resolveMockRaidOutcome(entry, p, elapsedSeconds) {
+  const [code, name, , , , rewardCoins, , requiredDps] = entry;
+  const defense = getMockDefense();
+  const victory = defense.totalDps >= requiredDps;
+  if (!victory) {
+    mockProgress[code] = {
+      ...p,
+      inProgress: false,
+      startedAt: null,
+      effectiveDuration: null,
+      defeatedAt: Date.now(),
+    };
+    return { raidCode: code, raidName: name, rewardCoins: 0, victory: false, defenderDps: defense.totalDps, requiredDps };
+  }
+  const materials = getMockMaterials();
+  materials.coins += rewardCoins;
+  mockProgress[code] = {
+    cleared: true,
+    timesCleared: p.timesCleared + 1,
+    inProgress: false,
+    startedAt: null,
+    effectiveDuration: null,
+    lastDurationSeconds: elapsedSeconds,
+    completedAt: Date.now(),
+  };
+  return { raidCode: code, raidName: name, rewardCoins, victory: true, defenderDps: defense.totalDps, requiredDps };
+}
+
 function settleExpiredMockRaids() {
   for (const entry of CATALOG) {
-    const [code, name, , , , rewardCoins, baseDurationSeconds] = entry;
+    const [code, , , , , , baseDurationSeconds] = entry;
     const p = mockProgress[code];
     if (!p || !p.inProgress) continue;
     const required = p.effectiveDuration || baseDurationSeconds;
     const elapsedSeconds = Math.floor((Date.now() - p.startedAt) / 1000);
     if (elapsedSeconds >= required) {
-      const materials = getMockMaterials();
-      materials.coins += rewardCoins;
-      mockProgress[code] = {
-        cleared: true,
-        timesCleared: p.timesCleared + 1,
-        inProgress: false,
-        startedAt: null,
-        effectiveDuration: null,
-        lastDurationSeconds: elapsedSeconds,
-        completedAt: Date.now(),
-      };
-      return { raidCode: code, raidName: name, rewardCoins };
+      return resolveMockRaidOutcome(entry, p, elapsedSeconds);
     }
   }
   return null;
@@ -119,12 +136,6 @@ export async function startRaid(code) {
     const lockedReason = lockedReasonOf(entry);
     if (lockedReason) throw new ApiError(409, lockedReason);
     const defense = getMockDefense();
-    if (defense.totalDps < requiredDps) {
-      throw new ApiError(
-        409,
-        `Your castle defense is too weak (${defense.totalDps} dps). Reach ${requiredDps} dps by building or upgrading defense structures on your Castle.`
-      );
-    }
     const materials = getMockMaterials();
     if (materials.knowledge < entryKnowledge) {
       throw new ApiError(409, `Not enough Knowledge to start ${name}.`);
@@ -147,29 +158,28 @@ export async function finishRaid(code) {
   if (MOCK) {
     const entry = catalogOf(code);
     if (!entry) throw new ApiError(404, 'Unknown raid.');
-    const [, name, , , , rewardCoins, baseDurationSeconds] = entry;
+    const [, name, , , , rewardCoins, baseDurationSeconds, requiredDps] = entry;
     const p = progressOf(code);
     if (!p.inProgress) {
+      const defense = getMockDefense();
       if (p.cleared && p.completedAt && Date.now() - p.completedAt <= 15000) {
-        return snapshot({ raidCode: code, raidName: name, rewardCoins });
+        return snapshot({
+          raidCode: code, raidName: name, rewardCoins, victory: true,
+          defenderDps: defense.totalDps, requiredDps,
+        });
+      }
+      if (p.defeatedAt && Date.now() - p.defeatedAt <= 15000) {
+        return snapshot({
+          raidCode: code, raidName: name, rewardCoins: 0, victory: false,
+          defenderDps: defense.totalDps, requiredDps,
+        });
       }
       throw new ApiError(409, `${name} is not in progress.`);
     }
     const required = p.effectiveDuration || baseDurationSeconds;
     const elapsedSeconds = Math.floor((Date.now() - p.startedAt) / 1000);
     if (elapsedSeconds < required) throw new ApiError(409, 'The raid is still running.');
-    const materials = getMockMaterials();
-    materials.coins += rewardCoins;
-    mockProgress[code] = {
-      cleared: true,
-      timesCleared: p.timesCleared + 1,
-      inProgress: false,
-      startedAt: null,
-      effectiveDuration: null,
-      lastDurationSeconds: elapsedSeconds,
-      completedAt: Date.now(),
-    };
-    return snapshot({ raidCode: code, raidName: name, rewardCoins });
+    return snapshot(resolveMockRaidOutcome(entry, p, elapsedSeconds));
   }
   return apiRequest(`/raids/${code}/finish`, { method: 'POST' });
 }

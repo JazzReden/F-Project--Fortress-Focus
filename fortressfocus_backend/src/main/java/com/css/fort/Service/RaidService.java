@@ -100,11 +100,6 @@ public class RaidService {
             }
 
             DefenseSummaryResponse defense = defenseSummary(userId);
-            if (defense.totalDps() < raid.getRequiredDps()) {
-                throw new ApiException(HttpStatus.CONFLICT,
-                        "Your castle defense is too weak (" + defense.totalDps() + " dps). Reach "
-                                + raid.getRequiredDps() + " dps by building or upgrading defense structures on your Castle.");
-            }
 
             Materials materials = user.getMaterials();
             if (materials.getKnowledge() < raid.getEntryKnowledge()) {
@@ -129,8 +124,9 @@ public class RaidService {
 
     /**
      * Finishes the raid in progress: it must be this exact raid, and it must have run for at
-     * least its duration. Pays Coins only, marks the stage cleared (unlocking the next one)
-     * and ends the attempt. Idempotent if the raid was just auto-settled seconds earlier.
+     * least its duration. If defense DPS meets the stage requirement, pays Coins and marks cleared;
+     * otherwise the defense is overwhelmed (defeat, 0 Coins, stage not cleared). Idempotent if the
+     * raid was just auto-settled seconds earlier.
      */
     @Transactional
     public RaidResponse finish(Long userId, String code) {
@@ -142,9 +138,19 @@ public class RaidService {
                     () -> new ApiException(HttpStatus.CONFLICT, raid.getName() + " is not in progress."));
 
             if (!progress.isInProgress()) {
+                Instant now = Instant.now();
+                DefenseSummaryResponse defense = defenseSummary(userId);
                 if (progress.isCleared() && progress.getLastCompletedAt() != null
-                        && Duration.between(progress.getLastCompletedAt(), Instant.now()).getSeconds() <= 15) {
-                    return view(userId, new RewardResponse(raid.getCode(), raid.getName(), raid.getRewardCoins()));
+                        && Duration.between(progress.getLastCompletedAt(), now).getSeconds() <= 15) {
+                    return view(userId, new RewardResponse(
+                            raid.getCode(), raid.getName(), raid.getRewardCoins(), true,
+                            defense.totalDps(), raid.getRequiredDps()));
+                }
+                if (progress.getLastDefeatedAt() != null
+                        && Duration.between(progress.getLastDefeatedAt(), now).getSeconds() <= 15) {
+                    return view(userId, new RewardResponse(
+                            raid.getCode(), raid.getName(), 0, false,
+                            defense.totalDps(), raid.getRequiredDps()));
                 }
                 throw new ApiException(HttpStatus.CONFLICT, raid.getName() + " is not in progress.");
             }
@@ -155,7 +161,7 @@ public class RaidService {
                 throw new ApiException(HttpStatus.CONFLICT, "The raid is still running.");
             }
 
-            RewardResponse reward = clearAndPay(user, progress, elapsed);
+            RewardResponse reward = resolveOutcome(userId, user, progress, elapsed);
             return view(userId, reward);
         } catch (ObjectOptimisticLockingFailureException | DataIntegrityViolationException e) {
             throw new ApiException(HttpStatus.CONFLICT, "Your account changed. Please try again.");
@@ -175,7 +181,7 @@ public class RaidService {
 
     // ----- Internal helpers -----
 
-    /** If the player's running raid has finished its timer, complete it and pay Coins immediately. */
+    /** If the player's running raid has finished its timer, resolve victory or defeat immediately. */
     private RewardResponse settleExpiredRaid(Long userId, User user) {
         Optional<RaidProgress> running = progresses.findByUserUserIdAndInProgressTrue(userId);
         if (running.isEmpty()) return null;
@@ -184,18 +190,26 @@ public class RaidService {
         long elapsed = progress.secondsElapsed();
         int required = progress.requiredDurationSeconds(raid);
         if (elapsed < required) return null;
-        return clearAndPay(user, progress, elapsed);
+        return resolveOutcome(userId, user, progress, elapsed);
     }
 
-    private RewardResponse clearAndPay(User user, RaidProgress progress, long elapsed) {
+    private RewardResponse resolveOutcome(Long userId, User user, RaidProgress progress, long elapsed) {
         RaidDefinition raid = progress.getRaidDefinition();
+        DefenseSummaryResponse defense = defenseSummary(userId);
+        if (defense.totalDps() < raid.getRequiredDps()) {
+            progress.defeat();
+            progresses.flush();
+            return new RewardResponse(
+                    raid.getCode(), raid.getName(), 0, false, defense.totalDps(), raid.getRequiredDps());
+        }
         Materials materials = user.getMaterials();
         if (raid.getRewardCoins() > 0) {
             materials.addCoins(raid.getRewardCoins());
         }
         progress.clear(elapsed);
         progresses.flush();
-        return new RewardResponse(raid.getCode(), raid.getName(), raid.getRewardCoins());
+        return new RewardResponse(
+                raid.getCode(), raid.getName(), raid.getRewardCoins(), true, defense.totalDps(), raid.getRequiredDps());
     }
 
     private RaidResponse view(Long userId, RewardResponse lastReward) {

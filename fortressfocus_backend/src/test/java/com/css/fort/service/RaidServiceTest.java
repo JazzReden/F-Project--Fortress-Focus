@@ -63,7 +63,7 @@ class RaidServiceTest {
     }
 
     @Test
-    void start_rejectsWeakFallbackWizardOnStage2WithoutSpendingKnowledge() {
+    void start_allowsWeakFallbackWizardOnStage2DespiteLowDps() {
         User user = new User("defender", "def@test.com", "hashed");
         RaidDefinition stage1 = new RaidDefinition("goblin-skirmish", "Goblin Skirmish", 1, "Stage 1", 0, 75, 60, 5);
         RaidDefinition stage2 = new RaidDefinition("wolf-den", "Wolf Den", 2, "Stage 2", 5, 120, 90, 10);
@@ -72,18 +72,97 @@ class RaidServiceTest {
         cleared1.begin(60);
         cleared1.clear(60);
 
+        java.util.List<RaidProgress> userProgress = new java.util.ArrayList<>(List.of(cleared1));
         when(users.findById(1L)).thenReturn(Optional.of(user));
         when(progresses.findByUserUserIdAndInProgressTrue(1L)).thenReturn(Optional.empty());
         when(definitions.findByCode("wolf-den")).thenReturn(Optional.of(stage2));
         when(definitions.findAllByOrderBySequenceAsc()).thenReturn(List.of(stage1, stage2));
-        when(progresses.findByUserUserId(1L)).thenReturn(List.of(cleared1));
+        when(progresses.findByUserUserId(1L)).thenAnswer(inv -> userProgress);
+        when(progresses.save(any())).thenAnswer(inv -> {
+            RaidProgress saved = inv.getArgument(0);
+            userProgress.add(saved);
+            return saved;
+        });
         when(castles.findByUserUserId(1L)).thenReturn(Optional.empty()); // fallback 5 dps wizard
+        when(gearRepository.findByUserUserIdOrderByEarnedAtDesc(1L)).thenReturn(List.of());
 
-        ApiException ex = assertThrows(ApiException.class, () -> service.start(1L, "wolf-den"));
-        assertEquals(409, ex.getStatus().value());
-        assertTrue(ex.getMessage().contains("5 dps"));
-        assertTrue(ex.getMessage().contains("10 dps"));
-        assertEquals(Materials.STARTING_KNOWLEDGE, user.getMaterials().getKnowledge());
+        RaidResponse response = service.start(1L, "wolf-den");
+
+        assertEquals(Materials.STARTING_KNOWLEDGE - 5, user.getMaterials().getKnowledge());
+        assertTrue(response.defense().usingFallbackWizard());
+        assertEquals(5, response.defense().totalDps());
+        assertTrue(response.stages().get(1).inProgress());
+    }
+
+    @Test
+    void finish_weakDefenseResultsInDefeatWithZeroCoinsAndLeavesStageUncleared() throws Exception {
+        User user = new User("defender", "def@test.com", "hashed");
+        RaidDefinition stage1 = new RaidDefinition("goblin-skirmish", "Goblin Skirmish", 1, "Stage 1", 0, 75, 60, 5);
+        RaidDefinition stage2 = new RaidDefinition("wolf-den", "Wolf Den", 2, "Stage 2", 5, 120, 90, 10);
+
+        RaidProgress cleared1 = new RaidProgress(user, stage1);
+        cleared1.begin(60);
+        cleared1.clear(60);
+
+        RaidProgress running2 = new RaidProgress(user, stage2);
+        running2.begin(90);
+        var startedField = RaidProgress.class.getDeclaredField("startedAt");
+        startedField.setAccessible(true);
+        startedField.set(running2, Instant.now().minusSeconds(120));
+
+        when(users.findById(1L)).thenReturn(Optional.of(user));
+        when(definitions.findByCode("wolf-den")).thenReturn(Optional.of(stage2));
+        when(progresses.findByUserUserIdAndRaidDefinitionCode(1L, "wolf-den")).thenReturn(Optional.of(running2));
+        when(definitions.findAllByOrderBySequenceAsc()).thenReturn(List.of(stage1, stage2));
+        when(progresses.findByUserUserId(1L)).thenReturn(List.of(cleared1, running2));
+        when(castles.findByUserUserId(1L)).thenReturn(Optional.empty()); // 5 dps < 10 dps required
+        when(gearRepository.findByUserUserIdOrderByEarnedAtDesc(1L)).thenReturn(List.of());
+
+        RaidResponse response = service.finish(1L, "wolf-den");
+
+        assertFalse(running2.isCleared());
+        assertFalse(running2.isInProgress());
+        assertEquals(0, running2.getTimesCleared());
+        assertEquals(Materials.STARTING_COINS, user.getMaterials().getCoins());
+        assertNotNull(response.lastReward());
+        assertFalse(response.lastReward().victory());
+        assertEquals(0, response.lastReward().rewardCoins());
+        assertEquals(5, response.lastReward().defenderDps());
+        assertEquals(10, response.lastReward().requiredDps());
+
+        // Idempotent finish within 15 seconds returns the same defeat outcome.
+        RaidResponse retry = service.finish(1L, "wolf-den");
+        assertNotNull(retry.lastReward());
+        assertFalse(retry.lastReward().victory());
+        assertEquals(0, retry.lastReward().rewardCoins());
+    }
+
+    @Test
+    void list_autoSettlesExpiredLosingRaidAsDefeat() throws Exception {
+        User user = new User("defender", "def@test.com", "hashed");
+        RaidDefinition stage2 = new RaidDefinition("wolf-den", "Wolf Den", 2, "Stage 2", 5, 120, 90, 10);
+
+        RaidProgress running2 = new RaidProgress(user, stage2);
+        running2.begin(90);
+        var startedField = RaidProgress.class.getDeclaredField("startedAt");
+        startedField.setAccessible(true);
+        startedField.set(running2, Instant.now().minusSeconds(120));
+
+        when(users.findById(1L)).thenReturn(Optional.of(user));
+        when(progresses.findByUserUserIdAndInProgressTrue(1L)).thenReturn(Optional.of(running2));
+        when(definitions.findAllByOrderBySequenceAsc()).thenReturn(List.of(stage2));
+        when(progresses.findByUserUserId(1L)).thenReturn(List.of(running2));
+        when(castles.findByUserUserId(1L)).thenReturn(Optional.empty());
+        when(gearRepository.findByUserUserIdOrderByEarnedAtDesc(1L)).thenReturn(List.of());
+
+        RaidResponse response = service.list(1L);
+
+        assertFalse(running2.isCleared());
+        assertFalse(running2.isInProgress());
+        assertEquals(Materials.STARTING_COINS, user.getMaterials().getCoins());
+        assertNotNull(response.lastReward());
+        assertFalse(response.lastReward().victory());
+        assertEquals(0, response.lastReward().rewardCoins());
     }
 
     @Test
@@ -147,6 +226,7 @@ class RaidServiceTest {
         assertEquals(Materials.STARTING_KNOWLEDGE, user.getMaterials().getKnowledge());
         assertEquals(0, user.getXp());
         assertNotNull(response.lastReward());
+        assertTrue(response.lastReward().victory());
         assertEquals(75, response.lastReward().rewardCoins());
     }
 

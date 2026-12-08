@@ -31,12 +31,19 @@ export default function RaidBattle({ raids, stage, remaining, startedAtMs }) {
 
   const elapsed = Math.min(stage.durationSeconds, Math.max(0, stage.durationSeconds - remaining));
   const progress = clamp01(elapsed / stage.durationSeconds);
-  const enemyHp = Math.round((1 - progress) * 100);
-  const powerRatio = (defense?.totalDps ?? 5) / Math.max(1, stage.requiredDps ?? 5);
-  // Weak lone Wizard takes heavy damage; structures barely meeting requiredDps take noticeable wear until upgraded.
-  const defenderLoss = usingWizard
-    ? 68
-    : Math.max(12, Math.min(38, Math.round(38 / Math.max(1, powerRatio))));
+  const totalDps = defense?.totalDps ?? 5;
+  const requiredDps = stage.requiredDps ?? 5;
+  const willLose = totalDps < requiredDps;
+  const powerRatio = totalDps / Math.max(1, requiredDps);
+  const enemyHp = willLose
+    ? Math.round((1 - progress * powerRatio * 0.65) * 100)
+    : Math.round((1 - progress) * 100);
+  // Underpowered defenses fall to 0% HP; meeting requiredDps takes moderate wear that shrinks as you over-level.
+  const defenderLoss = willLose
+    ? 100
+    : usingWizard
+      ? 68
+      : Math.max(12, Math.min(38, Math.round(38 / Math.max(1, powerRatio))));
   const defenderHp = 100 - Math.round(progress * defenderLoss);
   const { entries, coinsSoFar } = battleLog(stage, startedAtMs, progress, defense);
   const log = entries.slice(-5);
@@ -137,14 +144,22 @@ export default function RaidBattle({ raids, stage, remaining, startedAtMs }) {
           ))}
         </ul>
 
-        <div className="raid-note">
+        <div className={`raid-note ${willLose ? 'raid-note--warn' : ''}`}>
           <InfoMark />
           <div>
-            <strong>{usingWizard ? 'Weak fallback defense' : 'Castle defenses active'}</strong>
+            <strong>
+              {willLose
+                ? `Defense too weak (${totalDps} / ${requiredDps} dps)`
+                : usingWizard
+                  ? 'Weak fallback defense'
+                  : 'Castle defenses active'}
+            </strong>
             <p>
-              {usingWizard
-                ? 'No defense structures are placed on your castle, so only your weak Wizard (5 dps) is defending. Build towers on your Castle to fight faster!'
-                : `Defending with ${defense.structures.map((s) => s.name).join(', ')}. You can leave this page; the raid keeps running and you can claim your Coins when it ends.`}
+              {willLose
+                ? `You are on track to lose and earn 0 Coins. Upgrade defense structures on your Castle to reach ${requiredDps} dps!`
+                : usingWizard
+                  ? 'No defense structures are placed on your castle, so only your weak Wizard (5 dps) is defending. Build towers on your Castle to fight faster!'
+                  : `Defending with ${defense.structures.map((s) => s.name).join(', ')}. You can leave this page; the raid keeps running and you can claim your Coins when it ends.`}
             </p>
             <button type="button" className="link-button" onClick={showRaidMap}>
               View raid map

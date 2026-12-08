@@ -10,8 +10,8 @@ function Sparkle({ x, y, r, color, i }) {
   return <path d={d} fill={color} className="complete-art__sparkle" style={{ animationDelay: `${i * 0.35}s` }} />;
 }
 
-/** The victory picture: the castle defense (structures or fallback Wizard) beside an open chest overflowing with Coins. */
-export default function CompleteArt({ defense }) {
+/** The outcome picture: defense alongside a glowing chest of Coins on victory, or dimmed on defeat. */
+export default function CompleteArt({ defense, defeat = false }) {
   const structures = defense?.structures || [];
   const isFallbackWizard = structures.length === 0;
 
@@ -20,26 +20,36 @@ export default function CompleteArt({ defense }) {
       className="complete-art"
       viewBox="0 0 720 760"
       role="img"
-      aria-label={isFallbackWizard ? 'Your Wizard beside an open chest of coins' : 'Your defense structures beside an open chest of coins'}
+      aria-label={
+        defeat
+          ? 'Your overwhelmed defense after a failed raid'
+          : isFallbackWizard
+            ? 'Your Wizard beside an open chest of coins'
+            : 'Your defense structures beside an open chest of coins'
+      }
     >
       <defs>
         <radialGradient id="ca-glow" cx="0.55" cy="0.6" r="0.4">
-          <stop offset="0" stopColor="#ddb55f" stopOpacity="0.5" />
+          <stop offset="0" stopColor={defeat ? '#e0604c' : '#ddb55f'} stopOpacity={defeat ? '0.28' : '0.5'} />
           <stop offset="0.55" stopColor="#8a5cd0" stopOpacity="0.14" />
           <stop offset="1" stopColor="#8a5cd0" stopOpacity="0" />
         </radialGradient>
       </defs>
       <rect width="720" height="760" fill="url(#ca-glow)" />
 
-      <g fill="#cdbfe8" opacity="0.07">
-        <polygon points="410,590 250,130 330,130" />
-        <polygon points="410,590 360,110 450,110" />
-        <polygon points="410,590 480,120 580,150" />
-      </g>
+      {!defeat && (
+        <>
+          <g fill="#cdbfe8" opacity="0.07">
+            <polygon points="410,590 250,130 330,130" />
+            <polygon points="410,590 360,110 450,110" />
+            <polygon points="410,590 480,120 580,150" />
+          </g>
 
-      {SPARKLES.map(([x, y, r, color], i) => (
-        <Sparkle key={`${x}-${y}`} x={x} y={y} r={r} color={color} i={i} />
-      ))}
+          {SPARKLES.map(([x, y, r, color], i) => (
+            <Sparkle key={`${x}-${y}`} x={x} y={y} r={r} color={color} i={i} />
+          ))}
+        </>
+      )}
 
       <ellipse cx="260" cy="728" rx="200" ry="26" fill="#0a0616" opacity="0.8" />
 
@@ -81,17 +91,21 @@ export default function CompleteArt({ defense }) {
         <rect x="414" y="548" width="176" height="64" rx="6" fill="#7a5230" stroke="#ddb55f" strokeWidth="5" />
         <rect x="480" y="548" width="34" height="64" fill="#ddb55f" />
       </g>
-      <ellipse cx="505" cy="612" rx="80" ry="12" fill="#ffd98a" opacity="0.65" />
+      {!defeat && (
+        <>
+          <ellipse cx="505" cy="612" rx="80" ry="12" fill="#ffd98a" opacity="0.65" />
 
-      {/* Floating Gold Coins */}
-      <g className="complete-art__loot">
-        <circle cx="470" cy="520" r="34" fill="#ddb55f" stroke="#ffd98a" strokeWidth="5" />
-        <circle cx="470" cy="520" r="22" fill="none" stroke="#9e7424" strokeWidth="3" />
-        <circle cx="556" cy="554" r="26" fill="#ddb55f" stroke="#ffd98a" strokeWidth="4" />
-        <circle cx="556" cy="554" r="16" fill="none" stroke="#9e7424" strokeWidth="2.5" />
-        <circle cx="412" cy="574" r="22" fill="#ddb55f" stroke="#ffd98a" strokeWidth="4" />
-        <circle cx="614" cy="616" r="20" fill="#ddb55f" stroke="#ffd98a" strokeWidth="4" />
-      </g>
+          {/* Floating Gold Coins */}
+          <g className="complete-art__loot">
+            <circle cx="470" cy="520" r="34" fill="#ddb55f" stroke="#ffd98a" strokeWidth="5" />
+            <circle cx="470" cy="520" r="22" fill="none" stroke="#9e7424" strokeWidth="3" />
+            <circle cx="556" cy="554" r="26" fill="#ddb55f" stroke="#ffd98a" strokeWidth="4" />
+            <circle cx="556" cy="554" r="16" fill="none" stroke="#9e7424" strokeWidth="2.5" />
+            <circle cx="412" cy="574" r="22" fill="#ddb55f" stroke="#ffd98a" strokeWidth="4" />
+            <circle cx="614" cy="616" r="20" fill="#ddb55f" stroke="#ffd98a" strokeWidth="4" />
+          </g>
+        </>
+      )}
     </svg>
   );
 }

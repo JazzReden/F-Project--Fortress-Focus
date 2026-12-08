@@ -69,12 +69,12 @@ function structureHitText(defense, enemy, hitIndex) {
 const BEATS = [
   { at: 0, tone: 'start', coins: 0, text: () => 'Raid started and logged' },
   { at: 0.12, tone: 'hit', coins: 0, hitIndex: 0 },
-  { at: 0.28, tone: 'xp', coins: 0.2, text: ({ waves }) => `Wave 1 · ${waves[0]} routed` },
+  { at: 0.28, tone: 'xp', coins: 0.2, text: ({ waves }) => `Wave 1 · ${waves[0]} routed`, defeatText: ({ waves }) => `Wave 1 · ${waves[0]} press forward` },
   { at: 0.4, tone: 'info', coins: 0, text: ({ waves }) => `Wave 2 · ${waves[1]} advance` },
   { at: 0.52, tone: 'hit', coins: 0, hitIndex: 1 },
-  { at: 0.64, tone: 'xp', coins: 0.35, text: ({ waves }) => `Wave 2 · ${waves[1]} fall` },
+  { at: 0.64, tone: 'xp', coins: 0.35, text: ({ waves }) => `Wave 2 · ${waves[1]} fall`, defeatText: ({ waves }) => `Wave 2 · ${waves[1]} breach outer wall` },
   { at: 0.78, tone: 'info', coins: 0, text: ({ waves }) => `Wave 3 · ${waves[2]} charges` },
-  { at: 1, tone: 'xp', coins: 0.45, text: ({ waves }) => `Wave 3 · ${waves[2]} defeated` },
+  { at: 1, tone: 'xp', coins: 0.45, text: ({ waves }) => `Wave 3 · ${waves[2]} defeated`, defeatTone: 'hit', defeatText: ({ waves }) => `Defeat · ${waves[2]} overwhelm defense` },
 ];
 
 /**
@@ -83,7 +83,8 @@ const BEATS = [
  */
 export function battleLog(stage, startedAtMs, progress, defense) {
   const flavor = flavorOf(stage);
-  const rewardCoins = stage.rewardCoins ?? 0;
+  const willLose = (defense?.totalDps ?? 5) < (stage.requiredDps ?? 5);
+  const rewardCoins = willLose ? 0 : (stage.rewardCoins ?? 0);
   let paid = 0;
   let cumulativeShare = 0;
   const entries = BEATS.map((beat, i) => {
@@ -91,12 +92,17 @@ export function battleLog(stage, startedAtMs, progress, defense) {
     const target = Math.round(cumulativeShare * rewardCoins);
     const coins = target - paid;
     paid = target;
-    const text = beat.hitIndex !== undefined
-      ? structureHitText(defense, flavor.enemy, beat.hitIndex)
-      : beat.text(flavor);
+    let text;
+    if (beat.hitIndex !== undefined) {
+      text = structureHitText(defense, flavor.enemy, beat.hitIndex);
+    } else if (willLose && beat.defeatText) {
+      text = beat.defeatText(flavor);
+    } else {
+      text = beat.text(flavor);
+    }
     return {
       id: i,
-      tone: beat.tone,
+      tone: willLose && beat.defeatTone ? beat.defeatTone : beat.tone,
       coins,
       text,
       time: shortTime(startedAtMs + beat.at * stage.durationSeconds * 1000),
