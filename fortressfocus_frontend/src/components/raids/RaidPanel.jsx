@@ -55,12 +55,11 @@ export default function RaidPanel({ raids, stage }) {
   } else if (blockedByOther) {
     label = `Return to ${running.name}`;
     onClick = showRaidRun;
-  } else if (!powerMet) {
-    label = `Need ${requiredDps} dps (have ${totalDps})`;
-    disabled = true;
   } else if (!affordable) {
     label = 'Not enough Knowledge';
     disabled = true;
+  } else if (!powerMet) {
+    label = stage.cleared ? 'Replay Raid (Will Lose)' : 'Start Raid (Will Lose)';
   }
 
   const boosted = !usingWizard && stage.baseDurationSeconds && stage.durationSeconds < stage.baseDurationSeconds;
@@ -105,7 +104,7 @@ export default function RaidPanel({ raids, stage }) {
           />
         )}
         <Requirement
-          label={`Defense power: ${requiredDps} dps`}
+          label={`Recommended defense: ${requiredDps} dps`}
           value={`${totalDps} dps`}
           met={powerMet}
         />
@@ -130,16 +129,26 @@ export default function RaidPanel({ raids, stage }) {
       <div className="raid-panel__foot">
         {blockedByOther && <p className="raid-panel__note">{blockedByOther}</p>}
         {!powerMet && !stage.locked && !blockedByOther && (
-          <button
-            type="button"
-            className="btn btn--block raid-cta--ghost"
-            onClick={() => dispatch({ type: 'NAVIGATE', page: 'castle' })}
-          >
-            Upgrade Defense on Castle
-          </button>
+          <>
+            <p className="raid-panel__warn">
+              Defense below recommended ({totalDps} / {requiredDps} dps) — you can still run this raid, but you will lose and earn 0 Coins.
+            </p>
+            <button
+              type="button"
+              className="btn btn--block raid-cta--ghost"
+              onClick={() => dispatch({ type: 'NAVIGATE', page: 'castle' })}
+            >
+              Upgrade Defense on Castle
+            </button>
+          </>
         )}
         {error && <p className="build-panel__error">{error}</p>}
-        <button type="button" className="btn btn--primary btn--block raid-cta" disabled={disabled} onClick={onClick}>
+        <button
+          type="button"
+          className={`btn btn--block raid-cta ${!powerMet && !stage.locked && !blockedByOther && affordable ? 'btn--outline-ember' : 'btn--primary'}`}
+          disabled={disabled}
+          onClick={onClick}
+        >
           {label}
         </button>
         <p className="raid-panel__note">

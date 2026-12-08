@@ -715,6 +715,7 @@ button.build-card:hover, button.building-row:hover { border-color: var(--text-mu
 .raid-reward-row__big { font-family: var(--font-serif); font-size: 18px; font-weight: 700; }
 .raid-reward-row__stake { color: var(--accent) !important; font-weight: 600; }
 .raid-panel__foot { display: flex; flex-direction: column; gap: 10px; margin-top: auto; padding-top: 18px; }
+.raid-panel__warn { padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--ember) 45%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--ember) 10%, transparent); color: var(--ember); font-size: 12px; line-height: 1.45; }
 .raid-panel__note { color: var(--text-muted); font-size: 11px; text-align: center; }
 .gear-badge { flex-shrink: 0; color: var(--gold); }
 
@@ -798,6 +799,12 @@ button.build-card:hover, button.building-row:hover { border-color: var(--text-mu
 .raid-xp__loot strong { font-family: var(--font-serif); font-size: 22px; font-weight: 700; }
 .raid-xp__loot span { color: var(--text-muted); font-size: 11px; }
 .raid-xp__next strong, .raid-xp__next span { color: var(--accent); }
+.eyebrow--warn { color: var(--ember); }
+.raid-coin-gain--defeat { color: var(--ember); }
+.raid-xp__next--warn strong, .raid-xp__next--warn span { color: var(--ember); }
+.raid-complete__actions { display: flex; flex-direction: column; gap: 10px; }
+.raid-note--warn { border-color: color-mix(in srgb, var(--ember) 45%, transparent); }
+.raid-note--warn strong { color: var(--ember); }
 .raid-complete__note { margin: 18px 0 14px; color: var(--text-muted); font-size: 12px; }
 
 /* ----- Small screens ----- */

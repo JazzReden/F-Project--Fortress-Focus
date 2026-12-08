@@ -50,6 +50,10 @@ public class RaidProgress {
     @Column(name = "last_duration_seconds")
     private Integer lastDurationSeconds;
 
+    // When the player was last defeated on this stage, so auto-settled losses remain idempotent for finish().
+    @Column(name = "last_defeated_at")
+    private Instant lastDefeatedAt;
+
     // Effective duration locked in when the current attempt started (accounts for castle defense structures).
     @Column(name = "effective_duration_seconds")
     private Integer effectiveDurationSeconds;
@@ -77,6 +81,7 @@ public class RaidProgress {
     public boolean isInProgress() { return inProgress; }
     public Instant getStartedAt() { return startedAt; }
     public Instant getLastCompletedAt() { return lastCompletedAt; }
+    public Instant getLastDefeatedAt() { return lastDefeatedAt; }
     public Integer getLastDurationSeconds() { return lastDurationSeconds; }
     public Integer getEffectiveDurationSeconds() { return effectiveDurationSeconds; }
 
@@ -109,6 +114,12 @@ public class RaidProgress {
         this.timesCleared += 1;
         this.lastCompletedAt = Instant.now();
         this.lastDurationSeconds = (int) durationSeconds;
+        stop();
+    }
+
+    /** Ends an unsuccessful raid attempt without clearing the stage or granting rewards. */
+    public void defeat() {
+        this.lastDefeatedAt = Instant.now();
         stop();
     }
 
