@@ -25,7 +25,7 @@ function Requirement({ label, value, met }) {
  * the Knowledge to enter.
  */
 export default function RaidPanel({ raids, stage }) {
-  const { state, beginRaid, showRaidRun } = useGame();
+  const { state, dispatch, beginRaid, showRaidRun } = useGame();
   const { user } = useAuth();
   const busy = state.raidBusy;
 
@@ -35,6 +35,12 @@ export default function RaidPanel({ raids, stage }) {
   const previous = raids.stages.find((s) => s.sequence === stage.sequence - 1) || null;
   const owned = (user && user.knowledge) || 0;
   const affordable = owned >= stage.entryKnowledge;
+  const defense = raids.defense;
+  const structures = defense?.structures || [];
+  const usingWizard = !defense || defense.usingFallbackWizard || structures.length === 0;
+  const totalDps = defense?.totalDps ?? 5;
+  const requiredDps = stage.requiredDps ?? 5;
+  const powerMet = totalDps >= requiredDps;
   const blockedByOther = running && running.code !== stage.code ? `${running.name} is currently running (${runningClock} left).` : null;
 
   let label = stage.cleared ? 'Replay Raid' : 'Start Raid';
@@ -49,14 +55,14 @@ export default function RaidPanel({ raids, stage }) {
   } else if (blockedByOther) {
     label = `Return to ${running.name}`;
     onClick = showRaidRun;
+  } else if (!powerMet) {
+    label = `Need ${requiredDps} dps (have ${totalDps})`;
+    disabled = true;
   } else if (!affordable) {
     label = 'Not enough Knowledge';
     disabled = true;
   }
 
-  const defense = raids.defense;
-  const structures = defense?.structures || [];
-  const usingWizard = !defense || defense.usingFallbackWizard || structures.length === 0;
   const boosted = !usingWizard && stage.baseDurationSeconds && stage.durationSeconds < stage.baseDurationSeconds;
 
   const error = state.raidActionError;
@@ -99,6 +105,11 @@ export default function RaidPanel({ raids, stage }) {
           />
         )}
         <Requirement
+          label={`Defense power: ${requiredDps} dps`}
+          value={`${totalDps} dps`}
+          met={powerMet}
+        />
+        <Requirement
           label={stage.entryKnowledge > 0 ? `${stage.entryKnowledge} Knowledge to enter` : 'Free to enter'}
           value={stage.entryKnowledge > 0 ? `${owned} owned` : 'Met'}
           met={affordable}
@@ -118,6 +129,15 @@ export default function RaidPanel({ raids, stage }) {
 
       <div className="raid-panel__foot">
         {blockedByOther && <p className="raid-panel__note">{blockedByOther}</p>}
+        {!powerMet && !stage.locked && !blockedByOther && (
+          <button
+            type="button"
+            className="btn btn--block raid-cta--ghost"
+            onClick={() => dispatch({ type: 'NAVIGATE', page: 'castle' })}
+          >
+            Upgrade Defense on Castle
+          </button>
+        )}
         {error && <p className="build-panel__error">{error}</p>}
         <button type="button" className="btn btn--primary btn--block raid-cta" disabled={disabled} onClick={onClick}>
           {label}

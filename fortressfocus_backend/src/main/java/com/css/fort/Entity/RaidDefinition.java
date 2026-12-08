@@ -54,34 +54,43 @@ public class RaidDefinition {
     @Column(length = 100)
     private String gearReward;
 
-    // How long the raid runs (seconds) before it can be finished (base duration with weak Wizard).
+    // How long the raid runs (seconds) before it can be finished (base duration when barely meeting requiredDps).
     @Column(nullable = false)
     private int durationSeconds;
+
+    // Minimum total defense DPS required to attempt this raid (prevents weak 5 dps Wizard from clearing later stages).
+    @Column(nullable = false)
+    private int requiredDps = 5;
 
     protected RaidDefinition() {}
 
     public RaidDefinition(String code, String name, int sequence, String summary,
                           int entryKnowledge, int rewardCoins, int durationSeconds) {
-        this(code, name, sequence, summary, entryKnowledge, 0, 0, rewardCoins, null, durationSeconds);
+        this(code, name, sequence, summary, entryKnowledge, rewardCoins, durationSeconds, 5);
+    }
+
+    public RaidDefinition(String code, String name, int sequence, String summary,
+                          int entryKnowledge, int rewardCoins, int durationSeconds, int requiredDps) {
+        this(code, name, sequence, summary, entryKnowledge, 0, 0, rewardCoins, null, durationSeconds, requiredDps);
     }
 
     public RaidDefinition(String code, String name, int sequence, String summary,
                           int entryKnowledge, int rewardKnowledge, int rewardXp,
                           String gearReward, int durationSeconds) {
-        this(code, name, sequence, summary, entryKnowledge, rewardKnowledge, rewardXp, 0, gearReward, durationSeconds);
+        this(code, name, sequence, summary, entryKnowledge, rewardKnowledge, rewardXp, 0, gearReward, durationSeconds, 5);
     }
 
     public RaidDefinition(String code, String name, int sequence, String summary,
                           int entryKnowledge, int rewardKnowledge, int rewardXp, int rewardCoins,
-                          String gearReward, int durationSeconds) {
+                          String gearReward, int durationSeconds, int requiredDps) {
         if (code == null || code.isBlank() || name == null || name.isBlank()) {
             throw new IllegalArgumentException("Code and name are required");
         }
         if (sequence < 1) {
             throw new IllegalArgumentException("Sequence must be at least 1");
         }
-        if (entryKnowledge < 0 || rewardKnowledge < 0 || rewardXp < 0 || rewardCoins < 0) {
-            throw new IllegalArgumentException("Costs and rewards cannot be negative");
+        if (entryKnowledge < 0 || rewardKnowledge < 0 || rewardXp < 0 || rewardCoins < 0 || requiredDps < 0) {
+            throw new IllegalArgumentException("Costs, rewards and required DPS cannot be negative");
         }
         if (durationSeconds <= 0) {
             throw new IllegalArgumentException("Duration must be positive");
@@ -96,6 +105,7 @@ public class RaidDefinition {
         this.rewardCoins = rewardCoins;
         this.gearReward = gearReward;
         this.durationSeconds = durationSeconds;
+        this.requiredDps = requiredDps;
     }
 
     // ----- Getters / setters (seeder refreshes everything except code and identity) -----
@@ -129,6 +139,9 @@ public class RaidDefinition {
 
     public int getDurationSeconds() { return durationSeconds; }
     public void setDurationSeconds(int durationSeconds) { this.durationSeconds = durationSeconds; }
+
+    public int getRequiredDps() { return requiredDps; }
+    public void setRequiredDps(int requiredDps) { this.requiredDps = requiredDps; }
 
     // Catalog entries are identified by their unique code
     @Override
