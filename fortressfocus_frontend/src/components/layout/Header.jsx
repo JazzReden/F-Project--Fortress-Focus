@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useState } from 'react';
+import ResourceToggle from './ResourceToggle';
 import { useGame } from '../../context/GameContext';
 import { useAuth } from '../../context/AuthContext';
 import { NAV_ITEMS } from '../../data/gameData';
@@ -13,6 +14,7 @@ import LogoutButton from './LogoutButton';
 export default function Header() {
   const { state, dispatch } = useGame();
   const { user } = useAuth();
+  const [showResources, setShowResources] = useState(true);
 
   return (
     <header className="header">
@@ -39,7 +41,8 @@ export default function Header() {
           Welcome, <strong>{user.username}</strong>!
         </span>
       )}
-      {user && <ResourceBar />}
+      {user && <ResourceToggle open={showResources} onToggle={() => setShowResources((prev) => !prev)} />}
+      {user && showResources && <ResourceBar />}
       <KnowledgeCount count={user ? user.knowledge : state.knowledge} />
       <ThemeToggle />
       <LogoutButton />
