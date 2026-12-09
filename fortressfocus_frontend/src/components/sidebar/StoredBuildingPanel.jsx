@@ -1,5 +1,5 @@
 import React from 'react';
-import BuildingIcon from '../castle/BuildingIcon';
+import PanelHeader from './PanelHeader';
 import { useGame } from '../../context/GameContext';
 import BackButton from './BackButton';
 
@@ -16,9 +16,7 @@ export default function StoredBuildingPanel({ stored }) {
   return (
     <div className="build-panel">
       <BackButton />
-      <BuildingIcon code={stored.code} size={96} className="building-icon--hero" />
-      <p className="eyebrow">Unequipped &middot; {stored.category}</p>
-      <h2 className="build-panel__title">{stored.name}</h2>
+      <PanelHeader code={stored.code} type={`Unequipped · ${stored.category}`} name={stored.name} />
       <p className="build-panel__summary">{stored.summary}</p>
       <p className="build-panel__have">
         Level {stored.level} &middot; HP {stored.hp}/{stored.maxHp}{stored.statLabel ? ` · ${stored.statLabel}` : ''}

@@ -15,7 +15,7 @@ const MOCK = import.meta.env?.VITE_MOCK_AUTH === 'true';
 //   resource: max level 3, output 10 -> 15 -> 20 per minute, storage 250 -> 375 -> 500
 //   defense:  max level 20, damage grows by a fifth of the base per level, HP +10*level+90 per level
 //   core and special buildings stay at level 1
-const MAX_LEVEL = { defense: 20, resource: 3 };
+const MAX_LEVEL = { defense: 20, resource: 10 };
 const maxLevelOf = (category) => MAX_LEVEL[category] || 1;
 const prodAt = (category, level) => (category === 'resource' ? 10 + 5 * (level - 1) : 0);
 const storageAt = (category, level) => (category === 'resource' ? 250 + 125 * (level - 1) : 0);

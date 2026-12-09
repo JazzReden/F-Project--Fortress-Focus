@@ -386,3 +386,9 @@ The Levels page is three screens that share one page (`pages/LevelsPage.jsx` pic
 - `pages/BreweryPage.jsx`: back button, the wood and stone cost with "(you have N)", a status pill, an example reward, and a Brew tonic button (disabled while a tonic is waiting or materials are short). The header balances update through `updateMaterials`.
 - Castle: the Brewery building panel shows "Tonic: Ready / None brewed" and a Start brewing button that opens the Brewery page.
 - Study Timer: shows "Tonic ready" above Begin Quest, shows "Includes +N from your Brewery tonic" on Quest Complete, and keeps the header knowledge in sync. `studyApi.js` no longer sends a user id.
+
+## Castle UX update
+- Building panel header (`sidebar/PanelHeader.jsx`): 36px icon, small type label, name, and the Unequip button on the right, so Unequip never scrolls out of view. The error line now sits directly under the header. The unequipped-building panel uses the same header.
+- Build Menu: the *Unequipped* section moved above *Castle* and is hidden while nothing is unequipped.
+- Empty tiles show a label under the `+` (`Defense Slot`, `Resource Slot`, `Special Slot`, `Housing Slot` for the empty core slot).
+- `castle-api-guide.md` (project root) explains the castle API calls and how the grid, sidebar, header and toasts communicate.

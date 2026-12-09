@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import BuildingIcon from '../castle/BuildingIcon';
 import { useGame } from '../../context/GameContext';
 import BackButton from './BackButton';
+import PanelHeader from './PanelHeader';
 import CostRows, { canAfford } from './CostRows';
 import Icon from '../layout/Icon';
 import { useAuth } from '../../context/AuthContext';
@@ -45,7 +45,7 @@ function BreweryStatus() {
 
 /**
  * Sidebar panel for a placed building: level, HP, damage (defense) or output and storage (resource),
- * an Upgrade section with the next level's stats and cost, and the Unequip button.
+ * an Upgrade section with the next level's stats and cost. The Unequip button sits in the header.
  * The Study Hall shows your knowledge and a Study button; the Brewery shows whether a tonic is
  * waiting and a Start brewing button. Both open their pages. Core and special buildings stay at level 1.
  */
@@ -59,9 +59,25 @@ export default function BuildingPanel({ building }) {
   return (
     <div className="build-panel">
       <BackButton />
-      <BuildingIcon code={building.code} size={96} className="building-icon--hero" />
-      <p className="eyebrow">{building.category}</p>
-      <h2 className="build-panel__title">{building.name}</h2>
+      <PanelHeader
+        code={building.code}
+        type={building.category}
+        name={building.name}
+        action={
+          building.canUnequip && slot ? (
+            <button type="button" className="btn btn--small" disabled={state.building} onClick={() => unequip(slot.id)}>
+              {state.building ? 'Working...' : 'Unequip'}
+            </button>
+          ) : null
+        }
+      />
+
+      {state.castleError && (
+        <p className="build-panel__error" role="alert">
+          {state.castleError}
+        </p>
+      )}
+
       <p className="build-panel__summary">{building.summary}</p>
 
       <div className="build-panel__facts">
@@ -72,12 +88,6 @@ export default function BuildingPanel({ building }) {
         {building.produces && <Fact label="Storage" value={building.storage} next={next ? next.storage : undefined} />}
       </div>
       {building.produces && <p className="build-panel__have">Collected automatically. Each level adds 50% output and storage.</p>}
-
-      {state.castleError && (
-        <p className="build-panel__error" role="alert">
-          {state.castleError}
-        </p>
-      )}
 
       {building.upgradeCost && slot && (
         <div className="build-panel__upgrade">
@@ -112,12 +122,6 @@ export default function BuildingPanel({ building }) {
             Start brewing
           </button>
         </>
-      )}
-
-      {building.canUnequip && slot && (
-        <button type="button" className="btn btn--block" disabled={state.building} onClick={() => unequip(slot.id)}>
-          {state.building ? 'Working...' : 'Unequip'}
-        </button>
       )}
     </div>
   );

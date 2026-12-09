@@ -236,7 +236,7 @@ button { font: inherit; color: inherit; }
 .tile--selected { border-color: var(--text); color: var(--text); }
 .tile--rearranging { border-style: dashed; }
 .tile--empty { background: transparent; border-style: dashed; opacity: 0.45; cursor: default; }
-.tile--buildable { opacity: 1; cursor: pointer; font-size: 22px; color: var(--accent); border-color: var(--accent); }
+.tile--buildable { opacity: 1; cursor: pointer; color: var(--accent); border-color: var(--accent); }
 .tile--buildable:hover { background: var(--card); }
 .castle-note { margin: auto; display: flex; flex-direction: column; align-items: center; gap: 12px; color: var(--text-muted); text-align: center; }
 
@@ -890,3 +890,13 @@ button.build-card:hover, button.building-row:hover { border-color: var(--text-mu
 @media (max-width: 700px) {
   .brewery-card { flex-direction: column; padding: 18px; }
 }
+
+/* Empty slot label and compact building panel header */
+.tile__plus { font-size: 26px; line-height: 1; }
+.tile__slot-label { font-size: 11px; line-height: 1.2; color: var(--text-muted); letter-spacing: 0.04em; }
+.tile--buildable .tile__slot-label { color: var(--text); }
+.panel-header { display: flex; align-items: center; gap: 12px; }
+.panel-header__text { flex: 1; min-width: 0; }
+.panel-header__text .eyebrow { margin: 0; font-size: 9px; }
+.panel-header__name { margin: 2px 0 0; font-family: var(--font-serif); font-size: 16px; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.panel-header .btn { flex-shrink: 0; }
