@@ -23,7 +23,7 @@ public class Building {
 
     // Highest level a defense building can reach. Resource buildings stop at 3, core and special at 1.
     public static final int MAX_BUILDING_LEVEL = 20;
-    public static final int MAX_RESOURCE_LEVEL = 3;
+    public static final int MAX_RESOURCE_LEVEL = 10;
 
     // Resource buildings: level 1 output and storage; every level above adds +50% of these.
     public static final int BASE_PRODUCTION_PER_MINUTE = 10;
