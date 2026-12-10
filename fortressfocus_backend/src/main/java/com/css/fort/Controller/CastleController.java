@@ -6,8 +6,10 @@ import com.css.fort.Dto.EquipRequest;
 import com.css.fort.Dto.RearrangeRequest;
 import com.css.fort.Dto.UnequipRequest;
 import com.css.fort.Dto.UpgradeRequest;
+import com.css.fort.Exception.ApiException;
 import jakarta.validation.Valid;
 import com.css.fort.Service.CastleService;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -29,7 +31,16 @@ public class CastleController {
     /** Castle, slots and balances. */
     @GetMapping
     public CastleResponse get(Authentication authentication) {
-        return castleService.getCastle((Long) authentication.getPrincipal());
+        Long userId = (Long) authentication.getPrincipal();
+        // Two requests paying out the same minute at once: the loser gets 409 and the retry (a new
+        // transaction) finds it already paid. Each call to the service is its own transaction.
+        for (int attempt = 1; ; attempt++) {
+            try {
+                return castleService.getCastle(userId);
+            } catch (ApiException e) {
+                if (e.getStatus() != HttpStatus.CONFLICT || attempt >= 3) throw e;
+            }
+        }
     }
 
     /** Builds {code} in {slotId}; returns the updated castle, options and balances. */

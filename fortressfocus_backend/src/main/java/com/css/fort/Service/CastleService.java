@@ -12,12 +12,11 @@ import com.css.fort.Entity.User;
 import com.css.fort.Exception.ApiException;
 import com.css.fort.Repository.BuildingDefinitionRepository;
 import com.css.fort.Repository.CastleRepository;
-import com.css.fort.Repository.UserRepository;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -25,24 +24,21 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * Loads a player's castle and applies every change to it. Each request is ONE transaction:
- * production earned so far is paid out first, then the change is applied, so a purchase or a
- * move is either complete or not saved at all.
+ * Loads a player's castle and applies every change to it. Each public method is ONE transaction
+ * (@Transactional): production earned so far is paid out first, then the change is applied, so a
+ * purchase or a move is either complete or not saved at all. An exception rolls everything back.
  */
 @Service
 public class CastleService {
 
     private final CastleRepository castles;
-    private final UserRepository users;
     private final BuildingDefinitionRepository definitions;
-    private final TransactionTemplate tx;
+    private final CastleSetup setup;
 
-    public CastleService(CastleRepository castles, UserRepository users,
-                         BuildingDefinitionRepository definitions, TransactionTemplate tx) {
+    public CastleService(CastleRepository castles, BuildingDefinitionRepository definitions, CastleSetup setup) {
         this.castles = castles;
-        this.users = users;
         this.definitions = definitions;
-        this.tx = tx;
+        this.setup = setup;
     }
 
     /** A change to the castle, applied inside the transaction after production was paid out. */
@@ -55,23 +51,19 @@ public class CastleService {
      * transaction, so the account, its materials and its castle are saved together.
      */
     public CastleBase createStarterCastle(User user) {
-        return castles.save(new CastleBase(user, definition(CastleBase.KEEP_CODE), definition(CastleBase.HOUSING_CODE)));
+        return setup.createStarterCastle(user);
     }
 
     /**
      * Returns the player's castle (creating the starter castle for older accounts) after paying out
      * production. The frontend calls this every minute, which is what makes resources arrive.
+     * Two requests paying out the same minute at once make one of them fail with 409; the
+     * controller retries it (a retry needs a fresh transaction, so it cannot loop in here).
      */
+    @Transactional
     public CastleResponse getCastle(Long userId) {
         ensureCastle(userId);
-        for (int attempt = 1; ; attempt++) {
-            try {
-                return change(userId, castle -> { });
-            } catch (ApiException e) {
-                // Two requests paid out the same minute at once; the retry finds it already paid.
-                if (e.getStatus() != HttpStatus.CONFLICT || attempt >= 3) throw e;
-            }
-        }
+        return change(userId, castle -> { });
     }
 
     /**
@@ -79,6 +71,7 @@ public class CastleService {
      * housing), charges the player and places the building.
      * 400 for an unknown slot or building, 409 for a rule or balance problem.
      */
+    @Transactional
     public CastleResponse build(Long userId, String slotId, String code) {
         ensureCastle(userId);
         CastleSlot slot = parseSlot(slotId);
@@ -116,6 +109,7 @@ public class CastleService {
      * Swaps the buildings in two slots of the same category, or moves a building into an empty slot
      * of that category. Core buildings cannot move. Free. 400 for bad slots, 409 for a rule problem.
      */
+    @Transactional
     public CastleResponse rearrange(Long userId, String fromId, String toId) {
         ensureCastle(userId);
         CastleSlot from = parseSlot(fromId);
@@ -143,6 +137,7 @@ public class CastleService {
      * stop at level 3 and defense at level 20; the Keep, Housing and special buildings stay at level 1.
      * Production earned so far is paid out first, at the old rate. 409 when maxed out or unaffordable.
      */
+    @Transactional
     public CastleResponse upgrade(Long userId, String slotId) {
         ensureCastle(userId);
         CastleSlot slot = parseSlot(slotId);
@@ -167,6 +162,7 @@ public class CastleService {
      * Takes the building in a slot off the grid into storage. Only defense and resource buildings
      * can be unequipped (not core, not special). It keeps its level and stops producing.
      */
+    @Transactional
     public CastleResponse unequip(Long userId, String slotId) {
         ensureCastle(userId);
         CastleSlot slot = parseSlot(slotId);
@@ -177,6 +173,7 @@ public class CastleService {
      * Places a stored building. Without a slot it takes the first empty slot of its category; with
      * an occupied slot it swaps with that building (which goes to storage). 409 when there is no empty slot.
      */
+    @Transactional
     public CastleResponse equip(Long userId, Long storedId, String slotId) {
         ensureCastle(userId);
         CastleSlot slot = (slotId == null || slotId.isBlank()) ? null : parseSlot(slotId);
@@ -186,29 +183,28 @@ public class CastleService {
     // ----- Internal helpers -----
 
     /**
-     * Runs one request: load the castle, pay out production, apply the change, save, answer.
-     * Rule violations (IllegalStateException) become 409 and bad input (IllegalArgumentException) 400.
-     * A version clash from two simultaneous requests becomes 409 so nothing is double-spent.
+     * Runs one request inside the caller's transaction: load the castle, pay out production, apply
+     * the change, save, answer. Rule violations (IllegalStateException) become 409 and bad input
+     * (IllegalArgumentException) 400. A version clash from two simultaneous requests becomes 409
+     * so nothing is double-spent; the flush makes that clash show up here, not at commit time.
      */
     private CastleResponse change(Long userId, Change change) {
+        CastleBase castle = castles.findByUserUserId(userId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Castle not found."));
+        int[] gained = settleProduction(castle);
         try {
-            return tx.execute(status -> {
-                CastleBase castle = castles.findByUserUserId(userId)
-                        .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Castle not found."));
-                int[] gained = settleProduction(castle);
-                try {
-                    change.apply(castle);
-                } catch (IllegalStateException e) {
-                    throw new ApiException(HttpStatus.CONFLICT, e.getMessage());
-                } catch (IllegalArgumentException e) {
-                    throw new ApiException(HttpStatus.BAD_REQUEST, e.getMessage());
-                }
-                castles.flush(); // surface a version or unique-slot conflict here, not after returning
-                return view(castle, gained);
-            });
+            change.apply(castle);
+        } catch (IllegalStateException e) {
+            throw new ApiException(HttpStatus.CONFLICT, e.getMessage());
+        } catch (IllegalArgumentException e) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, e.getMessage());
+        }
+        try {
+            castles.flush();
         } catch (ObjectOptimisticLockingFailureException | DataIntegrityViolationException e) {
             throw new ApiException(HttpStatus.CONFLICT, "Your castle changed. Please try again.");
         }
+        return view(castle, gained);
     }
 
     /**
@@ -300,17 +296,10 @@ public class CastleService {
         }
     }
 
-    /** Inserts the starter castle when missing. A concurrent duplicate (unique user_id) is ignored. */
+    /** Makes sure the starter castle exists (its own transaction, see CastleSetup). A concurrent duplicate is ignored. */
     private void ensureCastle(Long userId) {
-        if (castles.existsByUserUserId(userId)) return;
         try {
-            tx.executeWithoutResult(status -> {
-                if (!castles.existsByUserUserId(userId)) {
-                    User user = users.findById(userId)
-                            .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "You need to sign in."));
-                    createStarterCastle(user);
-                }
-            });
+            setup.ensureCastle(userId);
         } catch (DataIntegrityViolationException e) {
             // Another request created it first; that is fine.
         }
